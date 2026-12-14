@@ -3,10 +3,12 @@ import { db, getSettings, saveSettings } from '../db';
 import { addMeal, useLive } from '../store';
 import { shrinkImage, AnalysisError } from '../logic/gemini';
 import { analyzeMeal, OR_MODEL } from '../logic/ai';
-import { dailySummary, EMPTY_NUTRIENTS, plateCheck } from '../logic/nutrition';
+import { dailySummary, EMPTY_NUTRIENTS, plateCheck, scalePortion } from '../logic/nutrition';
 import { todayKey } from '../logic/dates';
 import { Bar, Card, Chips, MultiChips, NumField } from '../components';
 import type { MealItem, MealSlot, Nutrients } from '../types';
+
+const PORTIONS: [number, string][] = [[0.5, 'Mitad'], [0.75, 'Algo menos'], [1.25, 'Algo más'], [1.5, 'Mucho más']];
 
 const SLOTS = ['almuerzo', 'comida', 'merienda', 'cena'] as const;
 const SLOT_LABEL = { almuerzo: 'Almuerzo', comida: 'Comida', merienda: 'Merienda', cena: 'Cena' };
@@ -39,6 +41,8 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
   const [saved, setSaved] = useState('');
   const [questions, setQuestions] = useState<string[]>([]);
   const [answers, setAnswers] = useState<string[]>([]);
+  const qRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (questions.length) qRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [questions]);
   const run = useRef(0);
 
   const data = useLive(async () => {
@@ -70,7 +74,10 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
       setQuestions(a.questions ?? []); setAnswers((a.questions ?? []).map(() => ''));
-      setMsg(a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
+      const qs = a.questions ?? [];
+      setMsg(qs.length ? `La IA tiene ${qs.length === 1 ? 'una duda' : qs.length + ' dudas'}: contesta justo debajo de la foto para afinar el cálculo.`
+        : withAnswers.length ? 'Revisa: recalculado con tus respuestas.'
+        : a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
     } catch (err) {
       if (id !== run.current) return;
       setMsg(err instanceof AnalysisError ? err.message : 'No se pudo analizar la foto. Apúntalo a mano abajo.');
@@ -106,6 +113,7 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
           📷 Hacer foto
           <input type="file" accept="image/*" capture="environment" onChange={onPhoto} />
         </label>
+        {!preview && <p class="muted">Consejo: haz la foto desde arriba, con todo el plato y el tenedor al lado. Así la IA calcula mejor la cantidad.</p>}
         {preview && <img class="photo" src={preview} alt="Foto de la comida" />}
         {busy && (
           <div class="meal-row">
@@ -113,22 +121,24 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
             <button type="button" class="btn" onClick={cancel}>Cancelar</button>
           </div>
         )}
-        {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
+        {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('La IA tiene') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
         {draft.endoComment && !busy && <p class="endo">💬 {draft.endoComment}</p>}
-        {questions.length > 0 && !busy && (
-          <div class="questions">
-            <p class="label">La IA tiene dudas. Si contestas, recalcula mejor (opcional):</p>
-            {questions.map((q, i) => (
-              <label class="field"><span>{q}</span>
-                <input value={answers[i] ?? ''} onInput={e => setAnswers(answers.map((x, j) => (j === i ? (e.target as HTMLInputElement).value : x)))} />
-              </label>
-            ))}
-            <button type="button" class="btn primary wide" disabled={!answers.some(a => a.trim()) || !photo}
-              onClick={() => photo && analyze(photo, questions.map((q, i) => ({ q, a: answers[i] ?? '' })))}>Recalcular con mis respuestas</button>
-          </div>
-        )}
         {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo)}>Volver a analizar</button>}
       </Card>
+
+      {questions.length > 0 && !busy && (
+        <div class="card questions" ref={qRef}>
+          <h2>🤔 La IA tiene dudas</h2>
+          <p class="muted">Escribe la respuesta en cada casilla y pulsa «Recalcular». Es opcional: si no contestas, se queda con su estimación.</p>
+          {questions.map((q, i) => (
+            <label class="field"><span>{q}</span>
+              <input value={answers[i] ?? ''} placeholder="Tu respuesta" onInput={e => setAnswers(answers.map((x, j) => (j === i ? (e.target as HTMLInputElement).value : x)))} />
+            </label>
+          ))}
+          <button type="button" class="btn primary wide" disabled={!answers.some(a => a.trim()) || !photo}
+            onClick={() => photo && analyze(photo, questions.map((q, i) => ({ q, a: answers[i] ?? '' })))}>Recalcular con mis respuestas</button>
+        </div>
+      )}
 
       <Card title="2 · Revisa o apúntalo a mano">
         <label class="field"><span>Nombre</span>
@@ -147,6 +157,14 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
           </div>
         ))}
         <button type="button" class="btn" onClick={() => setDraft({ ...draft, items: [...draft.items, { name: '', group: 'other' }] })}>+ Ingrediente</button>
+        {draft.items.some(i => i.grams) && (
+          <>
+            <p class="label">¿La cantidad no cuadra? Ajusta toda la ración:</p>
+            <div class="chips">
+              {PORTIONS.map(([f, label]) => <button type="button" class="chip" onClick={() => setDraft(scalePortion(draft, f))}>{label}</button>)}
+            </div>
+          </>
+        )}
 
         <div class={'plate' + (plate.missing.length ? '' : ' ok')}>
           {plate.missing.length ? <>🍽️ Falta: {plate.missing.join(', ')}. <small>{plate.tip}</small></> : '✓ Plato completo'}

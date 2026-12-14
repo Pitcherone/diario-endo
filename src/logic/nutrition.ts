@@ -37,3 +37,13 @@ export function dailySummary(meals: Meal[], water: number, t: Targets): DaySumma
     suspectsHit, flaxGrams, flax: flaxGrams >= t.flaxGrams, coffeeMl: sum(m => m.coffeeMl), waterL: water * 0.25,
   };
 }
+
+interface Portion { items: MealItem[]; nutrients: Nutrients; vegGrams?: number; flaxGrams?: number }
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/** Cambia el tamaño de la ración: escala gramos, nutrientes, verdura y lino (el café es aparte). */
+export function scalePortion<T extends Portion>(d: T, f: number): T {
+  const g = (n?: number) => (n == null ? undefined : Math.round(n * f));
+  const nutrients = Object.fromEntries(Object.entries(d.nutrients).map(([k, v]) => [k, k === 'kcal' ? Math.round(v * f) : r1(v * f)])) as unknown as Nutrients;
+  return { ...d, items: d.items.map(i => ({ ...i, grams: g(i.grams) })), nutrients, vegGrams: g(d.vegGrams), flaxGrams: g(d.flaxGrams) };
+}

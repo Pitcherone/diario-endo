@@ -111,4 +111,4 @@ input:not([type=checkbox]):not([type=range]), select, textarea { min-height: 48p
 .check summary small::after { content: ' · cómo se hace ▾'; color: var(--rose-dark); }
 
 .endo { background: #eef6f0; border-radius: 12px; padding: 10px 12px; margin: 0; }
-.questions { display: flex; flex-direction: column; gap: 8px; background: #fff8ee; border-radius: 12px; padding: 10px; }
+.questions { display: flex; flex-direction: column; gap: 8px; background: #fff8ee; border: 2px solid #e8a33d; scroll-margin-top: 12px; }
