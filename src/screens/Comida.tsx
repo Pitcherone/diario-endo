@@ -10,7 +10,7 @@ import type { MealItem, MealSlot, Nutrients } from '../types';
 
 const SLOTS = ['almuerzo', 'comida', 'merienda', 'cena'] as const;
 const SLOT_LABEL = { almuerzo: 'Almuerzo', comida: 'Comida', merienda: 'Merienda', cena: 'Cena' };
-const GROUPS = { carb: 'Hidrato', protein: 'Proteína', dairy: 'Lácteo', fat: 'Grasa', veg: 'Verdura', fruit: 'Fruta', other: 'Otro' };
+const GROUPS = { carb: 'Hidrato', legume: 'Legumbre', protein: 'Proteína', dairy: 'Lácteo', fat: 'Grasa', veg: 'Verdura', fruit: 'Fruta', other: 'Otro' };
 const NUTRIENT_FIELDS: [keyof Nutrients, string, string][] = [
   ['kcal', 'Calorías', 'kcal'], ['protein', 'Proteína', 'g'], ['carbs', 'Hidratos', 'g'], ['fat', 'Grasa', 'g'],
   ['fiber', 'Fibra', 'g'], ['calcium', 'Calcio', 'mg'], ['iron', 'Hierro', 'mg'],
@@ -23,7 +23,7 @@ function slotByHour(): MealSlot {
 
 interface Draft {
   name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
-  vegGrams?: number; coffeeMl?: number; flaxGrams?: number;
+  vegGrams?: number; coffeeMl?: number; flaxGrams?: number; endoComment?: string;
 }
 const emptyDraft = (): Draft => ({ name: '', items: [], nutrients: { ...EMPTY_NUTRIENTS }, tags: [] });
 
@@ -37,6 +37,8 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [asFav, setAsFav] = useState(false);
   const [saved, setSaved] = useState('');
+  const [questions, setQuestions] = useState<string[]>([]);
+  const [answers, setAnswers] = useState<string[]>([]);
   const run = useRef(0);
 
   const data = useLive(async () => {
@@ -58,15 +60,16 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     await analyze(small);
   }
 
-  async function analyze(blob: Blob) {
+  async function analyze(blob: Blob, withAnswers: { q: string; a: string }[] = []) {
     const s = await getSettings();
     const id = ++run.current;
     setBusy(true); setMsg('');
     try {
-      const a = await analyzeMeal(blob, s);
+      const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers);
       if (id !== run.current) return; // cancelado
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
-      setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams });
+      setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
+      setQuestions(a.questions ?? []); setAnswers((a.questions ?? []).map(() => ''));
       setMsg(a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
     } catch (err) {
       if (id !== run.current) return;
@@ -84,7 +87,7 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     const name = draft.name.trim() || 'Comida';
     await addMeal({ date: today, slot, ...draft, name });
     if (asFav) await db.favorites.add({ name, slot, items: draft.items, nutrients: draft.nutrients, tags: draft.tags, vegGrams: draft.vegGrams, coffeeMl: draft.coffeeMl, flaxGrams: draft.flaxGrams });
-    setDraft(emptyDraft()); setPhoto(null); setPreview(''); setMsg(''); setAsFav(false);
+    setDraft(emptyDraft()); setPhoto(null); setPreview(''); setMsg(''); setAsFav(false); setQuestions([]); setAnswers([]);
     setSaved(`✓ ${name} guardado en ${SLOT_LABEL[slot]}${asFav ? ' y en favoritos' : ''}`);
   }
 
@@ -111,6 +114,19 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
           </div>
         )}
         {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
+        {draft.endoComment && !busy && <p class="endo">💬 {draft.endoComment}</p>}
+        {questions.length > 0 && !busy && (
+          <div class="questions">
+            <p class="label">La IA tiene dudas. Si contestas, recalcula mejor (opcional):</p>
+            {questions.map((q, i) => (
+              <label class="field"><span>{q}</span>
+                <input value={answers[i] ?? ''} onInput={e => setAnswers(answers.map((x, j) => (j === i ? (e.target as HTMLInputElement).value : x)))} />
+              </label>
+            ))}
+            <button type="button" class="btn primary wide" disabled={!answers.some(a => a.trim()) || !photo}
+              onClick={() => photo && analyze(photo, questions.map((q, i) => ({ q, a: answers[i] ?? '' })))}>Recalcular con mis respuestas</button>
+          </div>
+        )}
         {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo)}>Volver a analizar</button>}
       </Card>
 

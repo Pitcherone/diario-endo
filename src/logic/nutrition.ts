@@ -11,7 +11,7 @@ const TIPS: Record<string, string> = {
 
 export function plateCheck(items: MealItem[]): Plate {
   const has = (...g: string[]) => items.some(i => i.group && g.includes(i.group));
-  const p = { carb: has('carb'), protein: has('protein', 'dairy'), fat: has('fat'), veg: has('veg') };
+  const p = { carb: has('carb', 'legume'), protein: has('protein', 'dairy', 'legume'), fat: has('fat'), veg: has('veg') };
   const missing = [
     !p.carb && 'hidrato', !p.protein && 'proteína', !p.fat && 'grasa', !p.veg && 'verdura',
   ].filter(Boolean) as string[];

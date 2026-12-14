@@ -4,22 +4,36 @@ import { EMPTY_NUTRIENTS } from './nutrition';
 export interface MealAnalysis {
   name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
   vegGrams?: number; coffeeMl?: number; flaxGrams?: number; notes?: string;
+  questions?: string[];
+  endoComment?: string;
   /** Modelo que respondió (cambia si el configurado se retiró). */
   model?: string;
 }
 
 export class AnalysisError extends Error {}
 
-export function buildPrompt(suspects: string[]): string {
-  return `Eres un asistente de nutrición. Analiza la foto de este plato o comida y estima raciones realistas para una mujer adulta.
+export interface Answer { q: string; a: string }
+export interface PromptInput { suspects: string[]; answers?: Answer[] }
+
+export function buildPrompt(input: string[] | PromptInput): string {
+  const { suspects, answers = [] } = Array.isArray(input) ? { suspects: input } : input;
+  const answered = answers.filter(x => x.a.trim());
+  return `Eres un asistente de nutrición. Analiza la foto de esta comida. Es comida casera o de bar de España (por ejemplo tortilla de patata, legumbres, cocido, tostadas con tomate y aceite, ensaladas, guisos, pescado a la plancha): usa raciones y recetas típicas españolas para una mujer adulta.
+Estima también la grasa oculta: el aceite de oliva de cocinar, freír o aliñar aunque no se vea, y ponlo como ingrediente aparte con sus gramos.
+Si algo importante no se ve claro (cómo está cocinado, si lleva aceite o salsa, el tamaño de la ración, qué es un ingrediente), haz como mucho 3 preguntas cortas en "questions" y da igualmente tu mejor estimación. Si está claro, deja "questions" vacío. No te inventes ingredientes que no se ven.
+Añade "endoComment": una o dos frases breves y amables sobre este plato pensando en alguien con endometriosis que busca una alimentación antiinflamatoria (lo bueno: verdura, fibra, legumbres, pescado azul y omega-3, aceite de oliva, frutos secos; lo que conviene moderar: fritos, ultraprocesados, azúcar, bollería, harinas refinadas, alcohol, mucha carne roja o procesada). No des consejo médico ni hables de curar nada.
 Responde SOLO con JSON válido con esta forma exacta:
 {"name": "nombre corto del plato en español",
- "items": [{"name": "ingrediente", "grams": número, "group": "carb|protein|fat|veg|fruit|dairy|other"}],
+ "items": [{"name": "ingrediente", "grams": número, "group": "carb|legume|protein|fat|veg|fruit|dairy|other"}],
  "nutrients": {"kcal": n, "protein": g, "carbs": g, "fat": g, "fiber": g, "calcium": mg, "iron": mg, "folate": µg, "omega3": g},
  "tags": [lista con los alimentos de esta lista que aparezcan en el plato: ${JSON.stringify(suspects)}],
  "vegGrams": gramos de verdura, "coffeeMl": ml de café si hay, "flaxGrams": gramos de semillas de lino si hay,
+ "questions": ["pregunta corta", ...],
+ "endoComment": "comentario breve",
  "notes": "una frase breve si algo es dudoso"}
-Grupos: carb = cereales, pan, pasta, arroz, patata, legumbre; protein = carne, pescado, huevo, tofu; dairy = leche, yogur, queso, kéfir; fat = aceite, aguacate, frutos secos, semillas; veg = verduras y hortalizas; fruit = fruta.
+Grupos: carb = cereales, pan, pasta, arroz, patata; legume = legumbres (lentejas, garbanzos, alubias, guisantes, soja), que cuentan como hidrato y proteína; protein = carne, pescado, huevo, tofu; dairy = leche, yogur, queso, kéfir; fat = aceite, aguacate, frutos secos, semillas; veg = verduras y hortalizas; fruit = fruta.${answered.length ? `
+La usuaria ha respondido a tus preguntas; úsalo para ajustar la estimación y no repitas esas preguntas:
+${answered.map(x => `- ${x.q} → ${x.a}`).join('\n')}` : ''}
 No incluyas texto fuera del JSON.`;
 }
 
@@ -44,6 +58,8 @@ export function parseAnalysis(text: string): MealAnalysis {
     coffeeMl: raw.coffeeMl != null ? num(raw.coffeeMl) : undefined,
     flaxGrams: raw.flaxGrams != null ? num(raw.flaxGrams) : undefined,
     notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+    questions: Array.isArray(raw.questions) ? raw.questions.filter((q: unknown) => typeof q === 'string' && q.trim()).slice(0, 3) : [],
+    endoComment: typeof raw.endoComment === 'string' && raw.endoComment.trim() ? raw.endoComment.trim() : undefined,
   };
 }
 
@@ -120,7 +136,7 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Pr
   return { ok: true, model: r.ids[0], message: `La clave funciona. Modelo disponible: ${r.ids[0]}.` };
 }
 
-export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch,
+export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[] | PromptInput, fetchImpl: typeof fetch = fetch,
   sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
   limits: { requestMs: number; totalMs: number } = { requestMs: 25000, totalMs: 60000 }): Promise<MealAnalysis> {
   if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');

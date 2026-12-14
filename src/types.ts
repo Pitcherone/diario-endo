@@ -33,7 +33,7 @@ export interface Nutrients {
   calcium: number; iron: number; folate: number; omega3: number;
 }
 
-export interface MealItem { name: string; grams?: number; group?: 'carb' | 'protein' | 'fat' | 'veg' | 'fruit' | 'dairy' | 'other'; }
+export interface MealItem { name: string; grams?: number; group?: 'carb' | 'legume' | 'protein' | 'fat' | 'veg' | 'fruit' | 'dairy' | 'other'; }
 
 export interface Plate { carb: boolean; protein: boolean; fat: boolean; veg: boolean; missing: string[]; tip?: string; }
 
@@ -50,6 +50,7 @@ export interface Meal {
   coffeeMl?: number;
   flaxGrams?: number;
   fromFavorite?: number;
+  endoComment?: string;
 }
 
 export interface Favorite {
