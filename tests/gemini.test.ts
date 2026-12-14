@@ -153,3 +153,28 @@ describe('Google saturado (503)', () => {
     await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, noSleep)).rejects.toThrow(/saturad/);
   });
 });
+
+describe('Google no contesta', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] }), { status: 200 });
+  const gen = (id: string) => ({ name: 'models/' + id, supportedGenerationMethods: ['generateContent'] });
+  const hang = (_url: string, init?: RequestInit) => new Promise<Response>((_, rej) => {
+    init?.signal?.addEventListener('abort', () => rej(new DOMException('timeout', 'AbortError')));
+  });
+
+  it('corta una petición colgada y prueba otro modelo', async () => {
+    const f = async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify({ models: [gen('gemini-flash-latest'), gen('gemini-3.5-flash-lite')] }));
+      if (url.includes('gemini-3.5-flash-lite:')) return okBody();
+      return hang(url, init);
+    };
+    const a = await analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, async () => {}, { requestMs: 20, totalMs: 1000 });
+    expect(a.model).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('si todo se cuelga, termina con un mensaje claro dentro del tiempo total', async () => {
+    const t0 = Date.now();
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], hang as any, async () => {}, { requestMs: 20, totalMs: 200 }))
+      .rejects.toThrow(/tarda demasiado|saturada/);
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});

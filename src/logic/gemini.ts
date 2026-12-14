@@ -75,14 +75,16 @@ export function pickModel(models: ModelInfo[]): string | null {
   return rankModels(models)[0] ?? null;
 }
 
-async function post(model: string, key: string, body: unknown, fetchImpl: typeof fetch): Promise<Response> {
+/** Hace una petición con límite de tiempo; si Google no contesta a tiempo devuelve un 504 "de mentira" para tratarlo como saturado. */
+async function timed(url: string, init: RequestInit, ms: number, fetchImpl: typeof fetch): Promise<Response> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), Math.max(1, ms));
   try {
-    return await fetchImpl(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-    });
-  } catch {
+    return await fetchImpl(url, { ...init, signal: ctrl.signal });
+  } catch (e) {
+    if (ctrl.signal.aborted) return new Response(JSON.stringify({ error: { message: 'Google no ha contestado a tiempo' } }), { status: 504 });
     throw new AnalysisError('Sin conexión. Guarda la comida a mano o inténtalo más tarde.');
-  }
+  } finally { clearTimeout(t); }
 }
 
 async function googleMessage(res: Response): Promise<string> {
@@ -92,9 +94,9 @@ async function googleMessage(res: Response): Promise<string> {
   } catch { return ''; }
 }
 
-async function listModels(key: string, fetchImpl: typeof fetch): Promise<{ ids: string[]; status: number; message: string }> {
+async function listModels(key: string, fetchImpl: typeof fetch, ms = 15000): Promise<{ ids: string[]; status: number; message: string }> {
   try {
-    const res = await fetchImpl(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
+    const res = await timed(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } }, ms, fetchImpl);
     if (!res.ok) return { ids: [], status: res.status, message: await googleMessage(res) };
     const data = await res.json();
     return { ids: rankModels(Array.isArray(data?.models) ? data.models : []), status: 200, message: '' };
@@ -117,31 +119,42 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Pr
 }
 
 export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch,
-  sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms))): Promise<MealAnalysis> {
+  sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
+  limits: { requestMs: number; totalMs: number } = { requestMs: 25000, totalMs: 60000 }): Promise<MealAnalysis> {
   if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');
   const body = {
     contents: [{ parts: [{ text: buildPrompt(suspects) }, { inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
   };
   const busy = (st: number) => st === 500 || st === 502 || st === 503 || st === 504;
+  const deadline = Date.now() + limits.totalMs;
+  const left = () => deadline - Date.now();
+  const tooSlow = () => new AnalysisError('La IA de Google tarda demasiado en contestar. Inténtalo en unos minutos o apúntalo a mano.');
+  const post = async (m: string) => {
+    if (left() <= 0) throw tooSlow();
+    return timed(`${API}/models/${encodeURIComponent(m)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+    }, Math.min(limits.requestMs, left()), fetchImpl);
+  };
   let used = model;
-  let res = await post(used, key, body, fetchImpl);
+  let res = await post(used);
   if (busy(res.status)) {
     // Google saturado: esperamos un poco y reintentamos el mismo modelo una vez.
     await sleep(2000);
-    res = await post(used, key, body, fetchImpl);
+    res = await post(used);
   }
   if (res.status === 404 || busy(res.status)) {
     // Modelo retirado o saturado: probamos hasta 3 Flash más (incluidos los "lite", que suelen estar menos cargados).
     const tried = new Set([used]);
-    const alts = (await listModels(key, fetchImpl)).ids.filter(id => !tried.has(id)).slice(0, 3);
+    if (left() <= 0) throw tooSlow();
+    const alts = (await listModels(key, fetchImpl, Math.min(15000, left()))).ids.filter(id => !tried.has(id)).slice(0, 3);
     if (!alts.length) {
       if (busy(res.status)) throw await saturated(res, used);
       throw new AnalysisError(`El modelo de IA "${used}" no responde y Google no ofrece otro. Prueba "Probar la clave" en Más → Ajustes.`);
     }
     for (const alt of alts) {
       used = alt;
-      res = await post(used, key, body, fetchImpl);
+      res = await post(used);
       if (res.status !== 404 && !busy(res.status)) break;
     }
     if (busy(res.status)) throw await saturated(res, used);

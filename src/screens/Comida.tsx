@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getSettings, saveSettings } from '../db';
 import { addMeal, useLive } from '../store';
 import { analyzePhoto, shrinkImage, AnalysisError } from '../logic/gemini';
@@ -36,6 +36,7 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [asFav, setAsFav] = useState(false);
   const [saved, setSaved] = useState('');
+  const run = useRef(0);
 
   const data = useLive(async () => {
     const s = await getSettings();
@@ -58,15 +59,24 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
 
   async function analyze(blob: Blob) {
     const s = await getSettings();
+    const id = ++run.current;
     setBusy(true); setMsg('');
     try {
       const a = await analyzePhoto(blob, s.geminiKey ?? '', s.geminiModel, s.suspects);
+      if (id !== run.current) return; // cancelado
       if (a.model && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams });
       setMsg(a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
     } catch (err) {
+      if (id !== run.current) return;
       setMsg(err instanceof AnalysisError ? err.message : 'No se pudo analizar la foto. Apúntalo a mano abajo.');
-    } finally { setBusy(false); }
+    } finally { if (id === run.current) setBusy(false); }
+  }
+
+  function cancel() {
+    run.current++;
+    setBusy(false);
+    setMsg('Análisis cancelado. Apúntalo a mano abajo o vuelve a analizar.');
   }
 
   async function save() {
@@ -93,8 +103,13 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
           <input type="file" accept="image/*" capture="environment" onChange={onPhoto} />
         </label>
         {preview && <img class="photo" src={preview} alt="Foto de la comida" />}
-        {busy && <p class="muted" role="status">Analizando la foto…</p>}
-        {msg && <p class={msg.startsWith('La IA') || msg.startsWith('Revisa') ? 'muted' : 'error'} role="status">{msg}</p>}
+        {busy && (
+          <div class="meal-row">
+            <p class="muted meal-name" role="status">Analizando la foto… (máx. 1 minuto)</p>
+            <button type="button" class="btn" onClick={cancel}>Cancelar</button>
+          </div>
+        )}
+        {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
         {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo)}>Volver a analizar</button>}
       </Card>
 
