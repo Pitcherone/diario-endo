@@ -29,7 +29,7 @@ describe('gemini', () => {
   });
   it('429 → mensaje de límite gratuito', async () => {
     const f = async () => new Response('{}', { status: 429 });
-    await expect(analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'm', [], f as any)).rejects.toThrow('Has llegado al límite gratuito de hoy');
+    await expect(analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'm', [], f as any)).rejects.toThrow(/cupo gratuito/);
   });
   it('sin clave → mensaje claro sin llamar a la red', async () => {
     let called = false;
@@ -176,5 +176,22 @@ describe('Google no contesta', () => {
     await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], hang as any, async () => {}, { requestMs: 20, totalMs: 200 }))
       .rejects.toThrow(/tarda demasiado|saturada/);
     expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe('cupo agotado en un modelo (429)', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] }), { status: 200 });
+  const gen = (id: string) => ({ name: 'models/' + id, supportedGenerationMethods: ['generateContent'] });
+  it('prueba otro modelo con su propio cupo, sin reintentar el agotado', async () => {
+    const calls: string[] = [];
+    const f = async (url: string) => {
+      calls.push(url);
+      if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify({ models: [gen('gemini-flash-latest'), gen('gemini-3.5-flash-lite')] }));
+      if (url.includes('gemini-3.5-flash-lite:')) return okBody();
+      return new Response('{}', { status: 429 });
+    };
+    const a = await analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, async () => {});
+    expect(a.model).toBe('gemini-3.5-flash-lite');
+    expect(calls.filter(u => u.includes('gemini-flash-latest:')).length).toBe(1);
   });
 });

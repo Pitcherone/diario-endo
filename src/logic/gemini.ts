@@ -103,6 +103,8 @@ async function listModels(key: string, fetchImpl: typeof fetch, ms = 15000): Pro
   } catch { return { ids: [], status: 0, message: 'sin conexión' }; }
 }
 
+const quota = () => new AnalysisError('Google dice que se ha agotado el cupo gratuito (en todos los modelos que he probado). Suele reiniciarse a las 9:00 (hora de España). Mientras, usa un favorito o apúntalo a mano.');
+
 async function saturated(res: Response, model: string): Promise<AnalysisError> {
   const m = await googleMessage(res);
   return new AnalysisError(`La IA de Google está saturada ahora mismo (error ${res.status} con ${model}${m ? ': ' + m : ''}). Inténtalo en unos minutos o apúntalo a mano.`);
@@ -143,23 +145,24 @@ export async function analyzePhoto(blob: Blob, key: string, model: string, suspe
     await sleep(2000);
     res = await post(used);
   }
-  if (res.status === 404 || busy(res.status)) {
+  if (res.status === 404 || res.status === 429 || busy(res.status)) {
     // Modelo retirado o saturado: probamos hasta 3 Flash más (incluidos los "lite", que suelen estar menos cargados).
     const tried = new Set([used]);
     if (left() <= 0) throw tooSlow();
     const alts = (await listModels(key, fetchImpl, Math.min(15000, left()))).ids.filter(id => !tried.has(id)).slice(0, 3);
     if (!alts.length) {
+      if (res.status === 429) throw quota();
       if (busy(res.status)) throw await saturated(res, used);
       throw new AnalysisError(`El modelo de IA "${used}" no responde y Google no ofrece otro. Prueba "Probar la clave" en Más → Ajustes.`);
     }
     for (const alt of alts) {
       used = alt;
       res = await post(used);
-      if (res.status !== 404 && !busy(res.status)) break;
+      if (res.status !== 404 && res.status !== 429 && !busy(res.status)) break;
     }
     if (busy(res.status)) throw await saturated(res, used);
   }
-  if (res.status === 429) throw new AnalysisError('Has llegado al límite gratuito de hoy. Usa un favorito o apúntalo a mano.');
+  if (res.status === 429) throw quota();
   if (res.status === 400 || res.status === 401 || res.status === 403) {
     const m = await googleMessage(res);
     throw new AnalysisError(`Google rechaza la petición (error ${res.status}${m ? ': ' + m : ''}). Revisa la clave en Más → Ajustes.`);
