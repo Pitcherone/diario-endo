@@ -4,6 +4,8 @@ import { EMPTY_NUTRIENTS } from './nutrition';
 export interface MealAnalysis {
   name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
   vegGrams?: number; coffeeMl?: number; flaxGrams?: number; notes?: string;
+  /** Modelo que respondió (cambia si el configurado se retiró). */
+  model?: string;
 }
 
 export class AnalysisError extends Error {}
@@ -52,26 +54,63 @@ async function toBase64(blob: Blob): Promise<string> {
   return btoa(s);
 }
 
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+
+interface ModelInfo { name: string; supportedGenerationMethods?: string[] }
+
+/** Elige el modelo Flash más adecuado de la lista de Google: el alias "latest", si no el Flash estable más nuevo, si no uno "lite". */
+export function pickModel(models: ModelInfo[]): string | null {
+  const ids = models
+    .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
+    .map(m => m.name.replace(/^models\//, ''))
+    .filter(id => id.startsWith('gemini') && id.includes('flash') && !/image|tts|audio|live|thinking|exp|embed/.test(id));
+  if (ids.includes('gemini-flash-latest')) return 'gemini-flash-latest';
+  const ver = (id: string) => Number(id.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const rank = (id: string) => (id.includes('lite') ? 2 : 0) + (/preview/.test(id) ? 1 : 0);
+  const sorted = ids.filter(id => /gemini-\d/.test(id)).sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a) || a.length - b.length);
+  return sorted[0] ?? null;
+}
+
+async function post(model: string, key: string, body: unknown, fetchImpl: typeof fetch): Promise<Response> {
+  try {
+    return await fetchImpl(`${API}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AnalysisError('Sin conexión. Guarda la comida a mano o inténtalo más tarde.');
+  }
+}
+
+async function findModel(key: string, fetchImpl: typeof fetch): Promise<string | null> {
+  try {
+    const res = await fetchImpl(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return pickModel(Array.isArray(data?.models) ? data.models : []);
+  } catch { return null; }
+}
+
 export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch): Promise<MealAnalysis> {
   if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');
   const body = {
     contents: [{ parts: [{ text: buildPrompt(suspects) }, { inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
   };
-  let res: Response;
-  try {
-    res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-    });
-  } catch {
-    throw new AnalysisError('Sin conexión. Guarda la comida a mano o inténtalo más tarde.');
+  let used = model;
+  let res = await post(used, key, body, fetchImpl);
+  if (res.status === 404) {
+    // El modelo configurado ya no existe (Google los retira): buscamos el Flash actual y reintentamos una vez.
+    const alt = await findModel(key, fetchImpl);
+    if (!alt || alt === used) throw new AnalysisError(`El modelo de IA "${used}" ya no existe y no encuentro otro. Cambia el modelo en Más → Ajustes.`);
+    used = alt;
+    res = await post(used, key, body, fetchImpl);
   }
   if (res.status === 429) throw new AnalysisError('Has llegado al límite gratuito de hoy. Usa un favorito o apúntalo a mano.');
   if (res.status === 400 || res.status === 401 || res.status === 403) throw new AnalysisError('La clave de la IA no es válida. Revísala en Más → Ajustes.');
   if (!res.ok) throw new AnalysisError(`La IA no ha respondido (error ${res.status}). Apúntalo a mano.`);
   const data = await res.json().catch(() => null);
   const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '';
-  return parseAnalysis(text);
+  return { ...parseAnalysis(text), model: used };
 }
 
 /** Reduce la foto a ~1024 px para gastar menos datos y cupo. Solo en navegador. */

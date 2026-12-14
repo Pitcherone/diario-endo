@@ -9,7 +9,7 @@ describe('db', () => {
     expect(s.suspects).toHaveLength(7);
     expect(s.suspects).toContain('pasta');
     expect(s.targets.protein).toEqual([65, 85]);
-    expect(s.geminiModel).toBe('gemini-2.5-flash');
+    expect(s.geminiModel).toBe('gemini-flash-latest');
     expect(s.periodStarts).toEqual([]);
   });
 

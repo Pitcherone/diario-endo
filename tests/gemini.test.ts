@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAnalysis, analyzePhoto, buildPrompt, AnalysisError } from '../src/logic/gemini';
+import { parseAnalysis, analyzePhoto, buildPrompt, AnalysisError, pickModel } from '../src/logic/gemini';
 
 const good = {
   name: 'Ensalada de pollo', items: [{ name: 'pollo', grams: 120, group: 'protein' }, { name: 'lechuga', grams: 100, group: 'veg' }],
@@ -41,12 +41,50 @@ describe('gemini', () => {
     const body = { candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] };
     let url = '';
     const f = async (u: string) => { url = u; return new Response(JSON.stringify(body), { status: 200 }); };
-    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'KEY', 'gemini-2.5-flash', ['pasta'], f as any);
+    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'KEY', 'gemini-flash-latest', ['pasta'], f as any);
     expect(a.name).toBe('Ensalada de pollo');
     expect(url).toContain('models/gemini-2.5-flash:generateContent');
   });
   it('sin conexión → mensaje claro', async () => {
     const f = async () => { throw new TypeError('Failed to fetch'); };
     await expect(analyzePhoto(new Blob(['x']), 'k', 'm', [], f as any)).rejects.toThrow(/conexión/);
+  });
+});
+
+describe('modelo retirado (404)', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] }), { status: 200 });
+  const list = { models: [
+    { name: 'models/gemini-2.0-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.5-flash', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.5-flash-image', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-pro', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+  ] };
+
+  it('pickModel prefiere el alias flash-latest, luego el Flash estable más nuevo', () => {
+    expect(pickModel(list.models)).toBe('gemini-3.5-flash');
+    expect(pickModel([...list.models, { name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] }])).toBe('gemini-flash-latest');
+    expect(pickModel([{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }])).toBe('gemini-3.5-flash-lite');
+    expect(pickModel([])).toBeNull();
+  });
+
+  it('con 404 busca otro modelo, reintenta y devuelve el modelo usado', async () => {
+    const calls: string[] = [];
+    const f = async (url: string) => {
+      calls.push(url);
+      if (url.includes('gemini-2.5-flash:')) return new Response('{}', { status: 404 });
+      if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify(list), { status: 200 });
+      return okBody();
+    };
+    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'gemini-flash-latest', [], f as any);
+    expect(a.name).toBe('Ensalada de pollo');
+    expect(a.model).toBe('gemini-3.5-flash');
+    expect(calls[2]).toContain('gemini-3.5-flash:generateContent');
+  });
+
+  it('si no hay modelo alternativo, mensaje claro', async () => {
+    const f = async (url: string) => url.includes('/models?') ? new Response(JSON.stringify({ models: [] })) : new Response('{}', { status: 404 });
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'viejo', [], f as any)).rejects.toThrow(/modelo/);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { db, getSettings } from '../db';
+import { db, getSettings, saveSettings } from '../db';
 import { addMeal, useLive } from '../store';
 import { analyzePhoto, shrinkImage, AnalysisError } from '../logic/gemini';
 import { dailySummary, EMPTY_NUTRIENTS, plateCheck } from '../logic/nutrition';
@@ -61,6 +61,7 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     setBusy(true); setMsg('');
     try {
       const a = await analyzePhoto(blob, s.geminiKey ?? '', s.geminiModel, s.suspects);
+      if (a.model && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams });
       setMsg(a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
     } catch (err) {

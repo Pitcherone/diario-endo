@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cycleLength: 28,
   suspects: DEFAULT_SUSPECTS,
   targets: { protein: [65, 85], calcium: 1000, fiber: 25, vegGrams: 200, waterGlasses: 8, flaxGrams: 30, coffeeMaxMl: 200, steps: 8000 },
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-flash-latest',
   pendingTests: [],
 };
 

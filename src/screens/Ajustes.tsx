@@ -107,7 +107,7 @@ export function Ajustes({ back }: { back: () => void }) {
           <input type="password" autoComplete="off" value={s.geminiKey ?? ''} onChange={e => set({ geminiKey: (e.target as HTMLInputElement).value.trim() || undefined })} />
         </label>
         <label class="field"><span>Modelo</span>
-          <input value={s.geminiModel} onChange={e => set({ geminiModel: (e.target as HTMLInputElement).value.trim() || 'gemini-2.5-flash' })} />
+          <input value={s.geminiModel} onChange={e => set({ geminiModel: (e.target as HTMLInputElement).value.trim() || 'gemini-flash-latest' })} />
         </label>
       </Card>
     </div>
