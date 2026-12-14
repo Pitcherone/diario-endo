@@ -101,6 +101,11 @@ async function listModels(key: string, fetchImpl: typeof fetch): Promise<{ ids: 
   } catch { return { ids: [], status: 0, message: 'sin conexión' }; }
 }
 
+async function saturated(res: Response, model: string): Promise<AnalysisError> {
+  const m = await googleMessage(res);
+  return new AnalysisError(`La IA de Google está saturada ahora mismo (error ${res.status} con ${model}${m ? ': ' + m : ''}). Inténtalo en unos minutos o apúntalo a mano.`);
+}
+
 /** Comprueba la clave y dice qué modelo se usaría. */
 export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; message: string; model?: string }> {
   if (!key) return { ok: false, message: 'No hay clave puesta.' };
@@ -111,24 +116,35 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Pr
   return { ok: true, model: r.ids[0], message: `La clave funciona. Modelo disponible: ${r.ids[0]}.` };
 }
 
-export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch): Promise<MealAnalysis> {
+export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch,
+  sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms))): Promise<MealAnalysis> {
   if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');
   const body = {
     contents: [{ parts: [{ text: buildPrompt(suspects) }, { inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
   };
+  const busy = (st: number) => st === 500 || st === 502 || st === 503 || st === 504;
   let used = model;
   let res = await post(used, key, body, fetchImpl);
-  if (res.status === 404) {
-    // El modelo configurado ya no existe (Google los retira): probamos hasta 3 Flash actuales.
+  if (busy(res.status)) {
+    // Google saturado: esperamos un poco y reintentamos el mismo modelo una vez.
+    await sleep(2000);
+    res = await post(used, key, body, fetchImpl);
+  }
+  if (res.status === 404 || busy(res.status)) {
+    // Modelo retirado o saturado: probamos hasta 3 Flash más (incluidos los "lite", que suelen estar menos cargados).
     const tried = new Set([used]);
     const alts = (await listModels(key, fetchImpl)).ids.filter(id => !tried.has(id)).slice(0, 3);
-    if (!alts.length) throw new AnalysisError(`El modelo de IA "${used}" no responde y Google no ofrece otro. Prueba "Probar la clave" en Más → Ajustes.`);
+    if (!alts.length) {
+      if (busy(res.status)) throw await saturated(res, used);
+      throw new AnalysisError(`El modelo de IA "${used}" no responde y Google no ofrece otro. Prueba "Probar la clave" en Más → Ajustes.`);
+    }
     for (const alt of alts) {
       used = alt;
       res = await post(used, key, body, fetchImpl);
-      if (res.status !== 404) break;
+      if (res.status !== 404 && !busy(res.status)) break;
     }
+    if (busy(res.status)) throw await saturated(res, used);
   }
   if (res.status === 429) throw new AnalysisError('Has llegado al límite gratuito de hoy. Usa un favorito o apúntalo a mano.');
   if (res.status === 400 || res.status === 401 || res.status === 403) {

@@ -110,7 +110,7 @@ describe('diagnóstico de la IA', () => {
 
   it('el error final dice el modelo y el mensaje de Google', async () => {
     const f = async () => new Response(JSON.stringify({ error: { message: 'Internal problem XYZ' } }), { status: 500 });
-    await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-9-flash', [], f as any)).rejects.toThrow(/gemini-9-flash.*Internal problem XYZ/);
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-9-flash', [], f as any, async () => {})).rejects.toThrow(/gemini-9-flash.*Internal problem XYZ/);
   });
 
   it('checkKey informa del modelo elegido o del problema', async () => {
@@ -120,5 +120,36 @@ describe('diagnóstico de la IA', () => {
     expect(await checkKey('k', bad as any)).toMatchObject({ ok: false });
     expect((await checkKey('k', bad as any)).message).toMatch(/API key not valid/);
     expect((await checkKey('', ok as any)).ok).toBe(false);
+  });
+});
+
+describe('Google saturado (503)', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] }), { status: 200 });
+  const gen = (id: string) => ({ name: 'models/' + id, supportedGenerationMethods: ['generateContent'] });
+  const noSleep = async () => {};
+
+  it('reintenta el mismo modelo tras un 503 y luego funciona', async () => {
+    let n = 0;
+    const f = async () => (++n === 1 ? new Response('{}', { status: 503 }) : okBody());
+    const a = await analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, noSleep);
+    expect(a.model).toBe('gemini-flash-latest');
+    expect(n).toBe(2);
+  });
+
+  it('si sigue saturado, prueba otro modelo Flash (también lite)', async () => {
+    const f = async (url: string) => {
+      if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify({ models: [gen('gemini-flash-latest'), gen('gemini-3.5-flash-lite')] }));
+      if (url.includes('gemini-3.5-flash-lite:')) return okBody();
+      return new Response('{}', { status: 503 });
+    };
+    const a = await analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, noSleep);
+    expect(a.model).toBe('gemini-3.5-flash-lite');
+  });
+
+  it('si todo está saturado, mensaje claro', async () => {
+    const f = async (url: string) => url.endsWith('/models?pageSize=1000')
+      ? new Response(JSON.stringify({ models: [gen('gemini-flash-latest')] }))
+      : new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 503 });
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-flash-latest', [], f as any, noSleep)).rejects.toThrow(/saturad/);
   });
 });
