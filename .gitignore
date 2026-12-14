@@ -1,0 +1,7 @@
+node_modules
+dist
+.superpowers
+docs/superpowers/specs
+datos-iniciales.json
+*.local
+docs/superpowers

@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'preact/hooks';
+import { liveQuery } from 'dexie';
+import { db, getSettings, saveSettings } from './db';
+import type { DayLog, Meal } from './types';
+import { plateCheck } from './logic/nutrition';
+import { cycleInfo } from './logic/cycle';
+import { sessionFor, weekIndexFor, type Session } from './logic/training';
+import { addDays, todayKey } from './logic/dates';
+
+/** Suscripción reactiva a una consulta de Dexie. */
+export function useLive<T>(query: () => Promise<T>, deps: unknown[] = []): T | undefined {
+  const [value, setValue] = useState<T>();
+  useEffect(() => {
+    const sub = liveQuery(query).subscribe({ next: setValue, error: e => console.error(e) });
+    return () => sub.unsubscribe();
+  }, deps);
+  return value;
+}
+
+export async function patchDay(date: string, patch: Partial<DayLog>): Promise<DayLog> {
+  const prev = (await db.days.get(date)) ?? { date };
+  const next = { ...prev, ...patch, date };
+  await db.days.put(next);
+  return next;
+}
+
+export async function toggleMedTaken(medId: number, date: string, time: string): Promise<void> {
+  const existing = await db.medLogs.where('date').equals(date).filter(l => l.medId === medId).first();
+  if (existing?.id != null) await db.medLogs.delete(existing.id);
+  else await db.medLogs.add({ medId, date, time });
+}
+
+export async function addMeal(m: Omit<Meal, 'plate' | 'id'>): Promise<number> {
+  return db.meals.add({ ...m, plate: plateCheck(m.items) });
+}
+
+export async function sessionForDate(date: string): Promise<Session> {
+  const [s, day, history] = await Promise.all([getSettings(), db.days.get(date), db.workouts.toArray()]);
+  const start = s.programStart ?? date;
+  return sessionFor(date, {
+    weekIndex: weekIndexFor(date, start),
+    history,
+    painToday: day?.pain,
+    bleeding: day?.bleeding,
+    phase: cycleInfo(date, s).phase,
+    travelMode: day?.travelMode,
+  });
+}
+
+/** Avisa si hay datos y la última copia tiene más de 7 días (o no hay ninguna). */
+export async function backupOverdue(today: string = todayKey()): Promise<boolean> {
+  const hasData = (await db.days.count()) + (await db.meals.count()) + (await db.workouts.count()) > 0;
+  if (!hasData) return false;
+  const s = await getSettings();
+  return !s.lastBackup || s.lastBackup < addDays(today, -7);
+}
+
+export async function markPeriod(date: string): Promise<void> {
+  const s = await getSettings();
+  if (!s.periodStarts.includes(date)) await saveSettings({ periodStarts: [...s.periodStarts, date].sort() });
+}
+
+/** Comparte el archivo (en Android abre "Compartir") o lo descarga. */
+export async function saveFile(blob: Blob, filename: string): Promise<'shared' | 'downloaded'> {
+  const file = new File([blob], filename, { type: blob.type });
+  const nav = navigator as Navigator & { canShare?: (d: unknown) => boolean };
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title: filename }); return 'shared'; }
+    catch (e) { if ((e as Error).name === 'AbortError') throw e; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return 'downloaded';
+}

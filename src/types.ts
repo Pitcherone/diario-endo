@@ -1,0 +1,117 @@
+export type Bleeding = 'nada' | 'manchado' | 'ligero' | 'medio' | 'abundante';
+export type Feeling = 'facil' | 'bien' | 'duro' | 'dolio';
+export type MealSlot = 'almuerzo' | 'comida' | 'merienda' | 'cena';
+export type MedSlot = 'desayuno' | 'comida' | 'cena' | 'demanda';
+
+export interface DayLog {
+  date: string;
+  pain?: number;               // 0-10
+  painZones?: string[];        // 'bajo_vientre' | 'lumbar' | 'otra'
+  dyspareunia?: boolean;
+  bloating?: number;           // 0-3
+  gas?: number;                // 0-3
+  bristol?: number | null;     // 1-7, null = no ha ido
+  wakeEnergy?: number;         // 1-5
+  lowBackAM?: boolean;
+  sleep?: 'bien' | 'regular' | 'mal';
+  mouthBurn?: boolean;
+  energy?: number;             // 1-5
+  mood?: number;               // 1-5
+  bleeding?: Bleeding;
+  water?: number;              // vasos de 250 ml
+  steps?: number;
+  sleepHours?: number;
+  weight?: number;
+  waist?: number;
+  note?: string;
+  travelMode?: boolean;
+  logged?: boolean;            // registro del día completado
+}
+
+export interface Nutrients {
+  kcal: number; protein: number; carbs: number; fat: number; fiber: number;
+  calcium: number; iron: number; folate: number; omega3: number;
+}
+
+export interface MealItem { name: string; grams?: number; group?: 'carb' | 'protein' | 'fat' | 'veg' | 'fruit' | 'dairy' | 'other'; }
+
+export interface Plate { carb: boolean; protein: boolean; fat: boolean; veg: boolean; missing: string[]; tip?: string; }
+
+export interface Meal {
+  id?: number;
+  date: string;
+  slot: MealSlot;
+  name: string;
+  items: MealItem[];
+  nutrients: Nutrients;
+  tags: string[];
+  plate: Plate;
+  vegGrams?: number;
+  coffeeMl?: number;
+  flaxGrams?: number;
+  fromFavorite?: number;
+}
+
+export interface Favorite {
+  id?: number;
+  name: string;
+  slot?: MealSlot;
+  items: MealItem[];
+  nutrients: Nutrients;
+  tags: string[];
+  vegGrams?: number;
+  coffeeMl?: number;
+  flaxGrams?: number;
+}
+
+export interface Med {
+  id?: number;
+  name: string;
+  dose: string;
+  slot: MedSlot;
+  time: string;     // 'HH:MM'
+  active: boolean;
+  pending?: boolean; // "a consultar"
+}
+
+export interface MedLog { id?: number; medId: number; date: string; time: string; }
+
+export interface Workout {
+  date: string;
+  plannedType: string;
+  done: boolean;
+  feeling?: Feeling;
+  poolMeters?: number;
+  minutes: number;
+  checked?: string[];
+  level?: number;
+}
+
+export interface Lab { id?: number; date: string; name: string; value: number; unit: string; ref?: string; }
+
+export interface Targets {
+  protein: [number, number];
+  calcium: number;
+  fiber: number;
+  vegGrams: number;
+  waterGlasses: number;
+  flaxGrams: number;
+  coffeeMaxMl: number;
+  steps: number;
+}
+
+export interface Settings {
+  periodStarts: string[];
+  cycleLength: number;
+  hormonalFrom?: string;
+  ivfDate?: string;
+  ivfStimStart?: string;
+  programStart?: string;
+  suspects: string[];
+  targets: Targets;
+  geminiKey?: string;
+  geminiModel: string;
+  lastBackup?: string;
+  pendingTests: { name: string; done: boolean }[];
+  welcomed?: boolean;
+}

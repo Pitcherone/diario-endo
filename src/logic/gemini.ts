@@ -1,0 +1,86 @@
+import type { MealItem, Nutrients } from '../types';
+import { EMPTY_NUTRIENTS } from './nutrition';
+
+export interface MealAnalysis {
+  name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
+  vegGrams?: number; coffeeMl?: number; flaxGrams?: number; notes?: string;
+}
+
+export class AnalysisError extends Error {}
+
+export function buildPrompt(suspects: string[]): string {
+  return `Eres un asistente de nutrición. Analiza la foto de este plato o comida y estima raciones realistas para una mujer adulta.
+Responde SOLO con JSON válido con esta forma exacta:
+{"name": "nombre corto del plato en español",
+ "items": [{"name": "ingrediente", "grams": número, "group": "carb|protein|fat|veg|fruit|dairy|other"}],
+ "nutrients": {"kcal": n, "protein": g, "carbs": g, "fat": g, "fiber": g, "calcium": mg, "iron": mg, "folate": µg, "omega3": g},
+ "tags": [lista con los alimentos de esta lista que aparezcan en el plato: ${JSON.stringify(suspects)}],
+ "vegGrams": gramos de verdura, "coffeeMl": ml de café si hay, "flaxGrams": gramos de semillas de lino si hay,
+ "notes": "una frase breve si algo es dudoso"}
+Grupos: carb = cereales, pan, pasta, arroz, patata, legumbre; protein = carne, pescado, huevo, tofu; dairy = leche, yogur, queso, kéfir; fat = aceite, aguacate, frutos secos, semillas; veg = verduras y hortalizas; fruit = fruta.
+No incluyas texto fuera del JSON.`;
+}
+
+const num = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : Number(v) || 0);
+
+export function parseAnalysis(text: string): MealAnalysis {
+  const cleaned = text.replace(/^[\s\S]*?```(?:json)?\s*/i, m => (m.includes('```') ? '' : m)).replace(/```[\s\S]*$/, '').trim();
+  let raw: any;
+  try { raw = JSON.parse(cleaned); } catch {
+    const m = text.match(/\{[\s\S]*\}/);
+    try { raw = m ? JSON.parse(m[0]) : null; } catch { raw = null; }
+  }
+  if (!raw || typeof raw !== 'object' || typeof raw.name !== 'string') throw new AnalysisError('No he podido entender la respuesta de la IA. Apúntalo a mano.');
+  const n = raw.nutrients ?? {};
+  const nutrients = Object.fromEntries(Object.keys(EMPTY_NUTRIENTS).map(k => [k, num(n[k])])) as unknown as Nutrients;
+  return {
+    name: raw.name,
+    items: Array.isArray(raw.items) ? raw.items.filter((i: any) => i && typeof i.name === 'string').map((i: any) => ({ name: i.name, grams: i.grams != null ? num(i.grams) : undefined, group: i.group })) : [],
+    nutrients,
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((t: unknown) => typeof t === 'string') : [],
+    vegGrams: raw.vegGrams != null ? num(raw.vegGrams) : undefined,
+    coffeeMl: raw.coffeeMl != null ? num(raw.coffeeMl) : undefined,
+    flaxGrams: raw.flaxGrams != null ? num(raw.flaxGrams) : undefined,
+    notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+  };
+}
+
+async function toBase64(blob: Blob): Promise<string> {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch): Promise<MealAnalysis> {
+  if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');
+  const body = {
+    contents: [{ parts: [{ text: buildPrompt(suspects) }, { inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+  };
+  let res: Response;
+  try {
+    res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AnalysisError('Sin conexión. Guarda la comida a mano o inténtalo más tarde.');
+  }
+  if (res.status === 429) throw new AnalysisError('Has llegado al límite gratuito de hoy. Usa un favorito o apúntalo a mano.');
+  if (res.status === 400 || res.status === 401 || res.status === 403) throw new AnalysisError('La clave de la IA no es válida. Revísala en Más → Ajustes.');
+  if (!res.ok) throw new AnalysisError(`La IA no ha respondido (error ${res.status}). Apúntalo a mano.`);
+  const data = await res.json().catch(() => null);
+  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '';
+  return parseAnalysis(text);
+}
+
+/** Reduce la foto a ~1024 px para gastar menos datos y cupo. Solo en navegador. */
+export async function shrinkImage(file: Blob, max = 1024): Promise<Blob> {
+  if (typeof createImageBitmap === 'undefined') return file;
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return await new Promise(r => canvas.toBlob(b => r(b ?? file), 'image/jpeg', 0.8));
+}

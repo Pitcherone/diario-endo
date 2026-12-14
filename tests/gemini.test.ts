@@ -1,0 +1,52 @@
+import { describe, it, expect } from 'vitest';
+import { parseAnalysis, analyzePhoto, buildPrompt, AnalysisError } from '../src/logic/gemini';
+
+const good = {
+  name: 'Ensalada de pollo', items: [{ name: 'pollo', grams: 120, group: 'protein' }, { name: 'lechuga', grams: 100, group: 'veg' }],
+  nutrients: { kcal: 350, protein: 35, carbs: 10, fat: 15, fiber: 4, calcium: 60, iron: 2, folate: 80, omega3: 0.1 },
+  tags: [], vegGrams: 100,
+};
+
+describe('gemini', () => {
+  it('el prompt incluye los sospechosos y pide JSON', () => {
+    const p = buildPrompt(['melón', 'pasta']);
+    expect(p).toContain('melón');
+    expect(p).toContain('pasta');
+    expect(p).toMatch(/JSON/);
+  });
+  it('parseAnalysis acepta JSON dentro de bloque de código', () => {
+    const a = parseAnalysis('```json\n' + JSON.stringify(good) + '\n```');
+    expect(a.name).toBe('Ensalada de pollo');
+    expect(a.nutrients.protein).toBe(35);
+  });
+  it('parseAnalysis rellena nutrientes que faltan con 0', () => {
+    const a = parseAnalysis(JSON.stringify({ name: 'x', items: [] }));
+    expect(a.nutrients.iron).toBe(0);
+    expect(a.tags).toEqual([]);
+  });
+  it('parseAnalysis con basura lanza AnalysisError', () => {
+    expect(() => parseAnalysis('no sé qué es esto')).toThrow(AnalysisError);
+  });
+  it('429 → mensaje de límite gratuito', async () => {
+    const f = async () => new Response('{}', { status: 429 });
+    await expect(analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'm', [], f as any)).rejects.toThrow('Has llegado al límite gratuito de hoy');
+  });
+  it('sin clave → mensaje claro sin llamar a la red', async () => {
+    let called = false;
+    const f = async () => { called = true; return new Response('{}'); };
+    await expect(analyzePhoto(new Blob(['x']), '', 'm', [], f as any)).rejects.toThrow(/clave/);
+    expect(called).toBe(false);
+  });
+  it('respuesta correcta → análisis', async () => {
+    const body = { candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] };
+    let url = '';
+    const f = async (u: string) => { url = u; return new Response(JSON.stringify(body), { status: 200 }); };
+    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'KEY', 'gemini-2.5-flash', ['pasta'], f as any);
+    expect(a.name).toBe('Ensalada de pollo');
+    expect(url).toContain('models/gemini-2.5-flash:generateContent');
+  });
+  it('sin conexión → mensaje claro', async () => {
+    const f = async () => { throw new TypeError('Failed to fetch'); };
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'm', [], f as any)).rejects.toThrow(/conexión/);
+  });
+});

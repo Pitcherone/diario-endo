@@ -1,0 +1,28 @@
+import type { Settings } from '../types';
+import { diffDays } from './dates';
+
+export type Phase = 'regla' | 'folicular' | 'ovulacion' | 'lutea' | 'hormonal' | 'fiv';
+export interface CycleInfo { day: number | null; phase: Phase | null; daysToIvf: number | null; }
+
+export const PHASE_LABEL: Record<Phase, string> = {
+  regla: 'Regla', folicular: 'Fase folicular', ovulacion: 'Ovulación', lutea: 'Fase lútea',
+  hormonal: 'Con tratamiento hormonal', fiv: 'Tratamiento FIV',
+};
+
+export function cycleInfo(date: string, s: Settings): CycleInfo {
+  const daysToIvf = s.ivfDate ? diffDays(date, s.ivfDate) : null;
+  const last = [...s.periodStarts].filter(p => p <= date).sort().pop();
+  const day = last ? diffDays(last, date) + 1 : null;
+
+  let phase: Phase | null = null;
+  if (s.ivfStimStart && date >= s.ivfStimStart) phase = 'fiv';
+  else if (s.hormonalFrom && date >= s.hormonalFrom) phase = 'hormonal';
+  else if (day !== null) {
+    const L = s.cycleLength || 28;
+    if (day <= 5) phase = 'regla';
+    else if (day <= L - 17) phase = 'folicular';
+    else if (day <= L - 12) phase = 'ovulacion';
+    else if (day <= L + 7) phase = 'lutea';
+  }
+  return { day, phase, daysToIvf };
+}

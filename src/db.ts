@@ -1,0 +1,53 @@
+import Dexie, { type Table } from 'dexie';
+import type { DayLog, Meal, Favorite, Med, MedLog, Workout, Lab, Settings } from './types';
+
+export const DEFAULT_SUSPECTS = ['melón', 'harina blanca', 'pan blanco', 'azúcar', 'bollería industrial', 'fritos', 'pasta'];
+
+export const DEFAULT_SETTINGS: Settings = {
+  periodStarts: [],
+  cycleLength: 28,
+  suspects: DEFAULT_SUSPECTS,
+  targets: { protein: [65, 85], calcium: 1000, fiber: 25, vegGrams: 200, waterGlasses: 8, flaxGrams: 30, coffeeMaxMl: 200, steps: 8000 },
+  geminiModel: 'gemini-2.5-flash',
+  pendingTests: [],
+};
+
+class AppDB extends Dexie {
+  days!: Table<DayLog, string>;
+  meals!: Table<Meal, number>;
+  favorites!: Table<Favorite, number>;
+  meds!: Table<Med, number>;
+  medLogs!: Table<MedLog, number>;
+  workouts!: Table<Workout, string>;
+  labs!: Table<Lab, number>;
+  settings!: Table<{ key: string; value: Settings }, string>;
+
+  constructor() {
+    super('diario-endo');
+    this.version(1).stores({
+      days: 'date',
+      meals: '++id, date',
+      favorites: '++id, name',
+      meds: '++id, slot',
+      medLogs: '++id, date, medId',
+      workouts: 'date',
+      labs: '++id, date, name',
+      settings: 'key',
+    });
+  }
+}
+
+export const db = new AppDB();
+
+export async function getSettings(): Promise<Settings> {
+  const row = await db.settings.get('main');
+  return { ...structuredClone(DEFAULT_SETTINGS), ...(row?.value ?? {}) };
+}
+
+export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+  const next = { ...(await getSettings()), ...patch };
+  await db.settings.put({ key: 'main', value: next });
+  return next;
+}
+
+export const TABLES = ['days', 'meals', 'favorites', 'meds', 'medLogs', 'workouts', 'labs', 'settings'] as const;
