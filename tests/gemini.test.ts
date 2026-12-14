@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAnalysis, analyzePhoto, buildPrompt, AnalysisError, pickModel } from '../src/logic/gemini';
+import { parseAnalysis, analyzePhoto, buildPrompt, AnalysisError, pickModel, rankModels, checkKey } from '../src/logic/gemini';
 
 const good = {
   name: 'Ensalada de pollo', items: [{ name: 'pollo', grams: 120, group: 'protein' }, { name: 'lechuga', grams: 100, group: 'veg' }],
@@ -86,5 +86,39 @@ describe('modelo retirado (404)', () => {
   it('si no hay modelo alternativo, mensaje claro', async () => {
     const f = async (url: string) => url.includes('/models?') ? new Response(JSON.stringify({ models: [] })) : new Response('{}', { status: 404 });
     await expect(analyzePhoto(new Blob(['x']), 'k', 'viejo', [], f as any)).rejects.toThrow(/modelo/);
+  });
+});
+
+describe('diagnóstico de la IA', () => {
+  const okBody = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] }), { status: 200 });
+  const gen = (id: string) => ({ name: 'models/' + id, supportedGenerationMethods: ['generateContent'] });
+
+  it('rankModels ordena candidatos: alias, Flash estables nuevos, preview, lite', () => {
+    expect(rankModels([gen('gemini-3.5-flash-lite'), gen('gemini-3.0-flash'), gen('gemini-3.5-flash-preview-05'), gen('gemini-3.5-flash'), gen('gemini-flash-latest')]))
+      .toEqual(['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.0-flash', 'gemini-3.5-flash-preview-05', 'gemini-3.5-flash-lite']);
+  });
+
+  it('si el primer alternativo también da 404, prueba el siguiente', async () => {
+    const f = async (url: string) => {
+      if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify({ models: [gen('gemini-flash-latest'), gen('gemini-3.5-flash')] }));
+      if (url.includes('gemini-3.5-flash:')) return okBody();
+      return new Response(JSON.stringify({ error: { message: 'models/x is not found' } }), { status: 404 });
+    };
+    const a = await analyzePhoto(new Blob(['x']), 'k', 'gemini-2.5-flash', [], f as any);
+    expect(a.model).toBe('gemini-3.5-flash');
+  });
+
+  it('el error final dice el modelo y el mensaje de Google', async () => {
+    const f = async () => new Response(JSON.stringify({ error: { message: 'Internal problem XYZ' } }), { status: 500 });
+    await expect(analyzePhoto(new Blob(['x']), 'k', 'gemini-9-flash', [], f as any)).rejects.toThrow(/gemini-9-flash.*Internal problem XYZ/);
+  });
+
+  it('checkKey informa del modelo elegido o del problema', async () => {
+    const ok = async () => new Response(JSON.stringify({ models: [gen('gemini-3.5-flash')] }));
+    expect(await checkKey('k', ok as any)).toMatchObject({ ok: true, model: 'gemini-3.5-flash' });
+    const bad = async () => new Response(JSON.stringify({ error: { message: 'API key not valid' } }), { status: 400 });
+    expect(await checkKey('k', bad as any)).toMatchObject({ ok: false });
+    expect((await checkKey('k', bad as any)).message).toMatch(/API key not valid/);
+    expect((await checkKey('', ok as any)).ok).toBe(false);
   });
 });

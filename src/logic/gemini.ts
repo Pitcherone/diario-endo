@@ -58,17 +58,21 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 
 interface ModelInfo { name: string; supportedGenerationMethods?: string[] }
 
-/** Elige el modelo Flash más adecuado de la lista de Google: el alias "latest", si no el Flash estable más nuevo, si no uno "lite". */
-export function pickModel(models: ModelInfo[]): string | null {
+/** Ordena los modelos Flash útiles de la lista de Google: alias "latest", Flash estables más nuevos, preview y por último "lite". */
+export function rankModels(models: ModelInfo[]): string[] {
   const ids = models
     .filter(m => m.supportedGenerationMethods?.includes('generateContent'))
     .map(m => m.name.replace(/^models\//, ''))
     .filter(id => id.startsWith('gemini') && id.includes('flash') && !/image|tts|audio|live|thinking|exp|embed/.test(id));
-  if (ids.includes('gemini-flash-latest')) return 'gemini-flash-latest';
   const ver = (id: string) => Number(id.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
-  const rank = (id: string) => (id.includes('lite') ? 2 : 0) + (/preview/.test(id) ? 1 : 0);
-  const sorted = ids.filter(id => /gemini-\d/.test(id)).sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a) || a.length - b.length);
-  return sorted[0] ?? null;
+  const rank = (id: string) => (id === 'gemini-flash-latest' ? -1 : 0) + (id.includes('lite') ? 2 : 0) + (/preview/.test(id) ? 1 : 0);
+  return ids
+    .filter(id => id === 'gemini-flash-latest' || /gemini-\d/.test(id))
+    .sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a) || a.length - b.length);
+}
+
+export function pickModel(models: ModelInfo[]): string | null {
+  return rankModels(models)[0] ?? null;
 }
 
 async function post(model: string, key: string, body: unknown, fetchImpl: typeof fetch): Promise<Response> {
@@ -81,13 +85,30 @@ async function post(model: string, key: string, body: unknown, fetchImpl: typeof
   }
 }
 
-async function findModel(key: string, fetchImpl: typeof fetch): Promise<string | null> {
+async function googleMessage(res: Response): Promise<string> {
+  try {
+    const d = await res.clone().json();
+    return String(d?.error?.message ?? '').slice(0, 200);
+  } catch { return ''; }
+}
+
+async function listModels(key: string, fetchImpl: typeof fetch): Promise<{ ids: string[]; status: number; message: string }> {
   try {
     const res = await fetchImpl(`${API}/models?pageSize=1000`, { headers: { 'x-goog-api-key': key } });
-    if (!res.ok) return null;
+    if (!res.ok) return { ids: [], status: res.status, message: await googleMessage(res) };
     const data = await res.json();
-    return pickModel(Array.isArray(data?.models) ? data.models : []);
-  } catch { return null; }
+    return { ids: rankModels(Array.isArray(data?.models) ? data.models : []), status: 200, message: '' };
+  } catch { return { ids: [], status: 0, message: 'sin conexión' }; }
+}
+
+/** Comprueba la clave y dice qué modelo se usaría. */
+export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean; message: string; model?: string }> {
+  if (!key) return { ok: false, message: 'No hay clave puesta.' };
+  const r = await listModels(key, fetchImpl);
+  if (r.status === 0) return { ok: false, message: 'Sin conexión con Google.' };
+  if (r.status !== 200) return { ok: false, message: `Google rechaza la clave (error ${r.status}${r.message ? ': ' + r.message : ''}).` };
+  if (!r.ids.length) return { ok: false, message: 'La clave funciona, pero Google no ofrece ningún modelo Flash para fotos.' };
+  return { ok: true, model: r.ids[0], message: `La clave funciona. Modelo disponible: ${r.ids[0]}.` };
 }
 
 export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[], fetchImpl: typeof fetch = fetch): Promise<MealAnalysis> {
@@ -99,15 +120,25 @@ export async function analyzePhoto(blob: Blob, key: string, model: string, suspe
   let used = model;
   let res = await post(used, key, body, fetchImpl);
   if (res.status === 404) {
-    // El modelo configurado ya no existe (Google los retira): buscamos el Flash actual y reintentamos una vez.
-    const alt = await findModel(key, fetchImpl);
-    if (!alt || alt === used) throw new AnalysisError(`El modelo de IA "${used}" ya no existe y no encuentro otro. Cambia el modelo en Más → Ajustes.`);
-    used = alt;
-    res = await post(used, key, body, fetchImpl);
+    // El modelo configurado ya no existe (Google los retira): probamos hasta 3 Flash actuales.
+    const tried = new Set([used]);
+    const alts = (await listModels(key, fetchImpl)).ids.filter(id => !tried.has(id)).slice(0, 3);
+    if (!alts.length) throw new AnalysisError(`El modelo de IA "${used}" no responde y Google no ofrece otro. Prueba "Probar la clave" en Más → Ajustes.`);
+    for (const alt of alts) {
+      used = alt;
+      res = await post(used, key, body, fetchImpl);
+      if (res.status !== 404) break;
+    }
   }
   if (res.status === 429) throw new AnalysisError('Has llegado al límite gratuito de hoy. Usa un favorito o apúntalo a mano.');
-  if (res.status === 400 || res.status === 401 || res.status === 403) throw new AnalysisError('La clave de la IA no es válida. Revísala en Más → Ajustes.');
-  if (!res.ok) throw new AnalysisError(`La IA no ha respondido (error ${res.status}). Apúntalo a mano.`);
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    const m = await googleMessage(res);
+    throw new AnalysisError(`Google rechaza la petición (error ${res.status}${m ? ': ' + m : ''}). Revisa la clave en Más → Ajustes.`);
+  }
+  if (!res.ok) {
+    const m = await googleMessage(res);
+    throw new AnalysisError(`La IA no ha respondido (error ${res.status} con ${used}${m ? ': ' + m : ''}). Apúntalo a mano.`);
+  }
   const data = await res.json().catch(() => null);
   const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '';
   return { ...parseAnalysis(text), model: used };

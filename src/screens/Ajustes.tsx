@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { checkKey } from '../logic/gemini';
 import { db, getSettings, saveSettings } from '../db';
 import { useLive } from '../store';
 import { Card, NumField, Toggle } from '../components';
@@ -19,6 +20,7 @@ export function Ajustes({ back }: { back: () => void }) {
   const data = useLive(async () => ({ s: await getSettings(), meds: await db.meds.toArray() }));
   const [newPeriod, setNewPeriod] = useState('');
   const [newSuspect, setNewSuspect] = useState('');
+  const [keyMsg, setKeyMsg] = useState('');
   const [med, setMed] = useState<Partial<Med>>({ slot: 'desayuno', time: '11:00', active: true });
   if (!data) return null;
   const { s, meds } = data;
@@ -109,7 +111,15 @@ export function Ajustes({ back }: { back: () => void }) {
         <label class="field"><span>Modelo</span>
           <input value={s.geminiModel} onChange={e => set({ geminiModel: (e.target as HTMLInputElement).value.trim() || 'gemini-flash-latest' })} />
         </label>
+        <button type="button" class="btn wide" onClick={async () => {
+          setKeyMsg('Comprobando…');
+          const r = await checkKey(s.geminiKey ?? '');
+          if (r.ok && r.model) await set({ geminiModel: r.model });
+          setKeyMsg((r.ok ? '✓ ' : '✗ ') + r.message);
+        }}>Probar la clave</button>
+        {keyMsg && <p class={keyMsg.startsWith('✓') ? 'ok-text' : keyMsg.startsWith('✗') ? 'error' : 'muted'} role="status">{keyMsg}</p>}
       </Card>
+      <p class="muted center">Versión de la app: {__APP_VERSION__}</p>
     </div>
   );
 }

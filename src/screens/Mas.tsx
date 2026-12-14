@@ -70,6 +70,7 @@ export function Mas() {
       </Card>
 
       {msg && <p class={msg.startsWith('✓') ? 'ok-text' : 'error'} role="status">{msg}</p>}
+      <p class="muted center">Versión de la app: {__APP_VERSION__}</p>
     </div>
   );
 }
