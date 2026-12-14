@@ -57,10 +57,10 @@ export function Mas() {
         <p class="muted">Última copia: {s?.lastBackup ?? 'nunca'}. Los datos solo están en este móvil: haz una copia cada semana.</p>
         <button type="button" class="btn primary wide" onClick={backup}>💾 Hacer copia ahora</button>
         <label class="btn file wide">Restaurar una copia
-          <input type="file" accept="application/json,.json" onChange={e => restore(e, 'replace')} />
+          <input type="file" onChange={e => restore(e, 'replace')} />
         </label>
         <label class="btn file wide">Cargar datos iniciales
-          <input type="file" accept="application/json,.json" onChange={e => restore(e, 'merge')} />
+          <input type="file" onChange={e => restore(e, 'merge')} />
         </label>
       </Card>
 

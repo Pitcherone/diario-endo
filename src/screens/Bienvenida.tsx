@@ -29,11 +29,11 @@ export function Bienvenida() {
       <p>Tu diario de síntomas, ciclo, comida, suplementos y entrenamiento. Todo se guarda <b>solo en este móvil</b>.</p>
       <label class="btn primary file">
         Cargar datos iniciales
-        <input type="file" accept="application/json,.json" onChange={e => load(e, 'merge')} />
+        <input type="file" onChange={e => load(e, 'merge')} />
       </label>
       <label class="btn file">
         Restaurar una copia de seguridad
-        <input type="file" accept="application/json,.json" onChange={e => load(e, 'replace')} />
+        <input type="file" onChange={e => load(e, 'replace')} />
       </label>
       <button type="button" class="btn ghost" onClick={finish}>Empezar sin datos</button>
       {error && <p class="error" role="alert">{error}</p>}
