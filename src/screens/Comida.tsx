@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getSettings, saveSettings } from '../db';
 import { addMeal, useLive } from '../store';
-import { analyzePhoto, shrinkImage, AnalysisError } from '../logic/gemini';
+import { shrinkImage, AnalysisError } from '../logic/gemini';
+import { analyzeMeal, OR_MODEL } from '../logic/ai';
 import { dailySummary, EMPTY_NUTRIENTS, plateCheck } from '../logic/nutrition';
 import { todayKey } from '../logic/dates';
 import { Bar, Card, Chips, MultiChips, NumField } from '../components';
@@ -62,9 +63,9 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     const id = ++run.current;
     setBusy(true); setMsg('');
     try {
-      const a = await analyzePhoto(blob, s.geminiKey ?? '', s.geminiModel, s.suspects);
+      const a = await analyzeMeal(blob, s);
       if (id !== run.current) return; // cancelado
-      if (a.model && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
+      if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams });
       setMsg(a.notes ? `La IA dice: ${a.notes}` : 'Revisa y corrige lo que haga falta antes de guardar.');
     } catch (err) {
@@ -105,7 +106,7 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
         {preview && <img class="photo" src={preview} alt="Foto de la comida" />}
         {busy && (
           <div class="meal-row">
-            <p class="muted meal-name" role="status">Analizando la foto… (máx. 1 minuto)</p>
+            <p class="muted meal-name" role="status">Analizando la foto… (puede tardar hasta 1 minuto)</p>
             <button type="button" class="btn" onClick={cancel}>Cancelar</button>
           </div>
         )}

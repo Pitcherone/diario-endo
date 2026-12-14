@@ -111,6 +111,7 @@ export interface Settings {
   targets: Targets;
   geminiKey?: string;
   geminiModel: string;
+  openrouterKey?: string;
   lastBackup?: string;
   pendingTests: { name: string; done: boolean }[];
   welcomed?: boolean;

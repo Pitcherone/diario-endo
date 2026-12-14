@@ -119,6 +119,13 @@ export function Ajustes({ back }: { back: () => void }) {
         }}>Probar la clave</button>
         {keyMsg && <p class={keyMsg.startsWith('✓') ? 'ok-text' : keyMsg.startsWith('✗') ? 'error' : 'muted'} role="status">{keyMsg}</p>}
       </Card>
+      <Card title="IA de reserva (OpenRouter, gratis)">
+        <p class="muted">Se usa sola cuando Google falla o se queda sin cupo. Entra en openrouter.ai, crea una cuenta gratis (con Google vale), ve a "Keys" → "Create key", cópiala y pégala aquí. No hace falta tarjeta.</p>
+        <p class="muted">Ojo: con los modelos gratis, OpenRouter puede guardar las fotos de comida para mejorar sus modelos.</p>
+        <label class="field"><span>Clave de OpenRouter</span>
+          <input type="password" autoComplete="off" value={s.openrouterKey ?? ''} onChange={e => set({ openrouterKey: (e.target as HTMLInputElement).value.trim() || undefined })} />
+        </label>
+      </Card>
       <p class="muted center">Versión de la app: {__APP_VERSION__}</p>
     </div>
   );

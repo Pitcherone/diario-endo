@@ -95,7 +95,7 @@ input:not([type=checkbox]):not([type=range]), select, textarea { min-height: 48p
 .notice { width: 100%; text-align: left; background: #fff4e5; border: 1px solid #f0c98a; border-radius: 12px; padding: 12px; margin-top: 12px; min-height: 48px; cursor: pointer; }
 .muted { color: var(--muted); margin: 0; }
 .center { text-align: center; }
-.error { color: var(--err); margin: 0; }
+.error { color: var(--err); margin: 0; white-space: pre-line; }
 .ok-text { color: var(--ok); margin: 0; font-weight: 600; }
 
 .tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
@@ -105,3 +105,7 @@ input:not([type=checkbox]):not([type=range]), select, textarea { min-height: 48p
 
 .welcome { display: flex; flex-direction: column; gap: 14px; padding-top: 48px; }
 .welcome h1 { font-size: 2rem; color: var(--rose-dark); }
+
+.media { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 4px; }
+.btn.small-text { font-size: .95rem; padding: 8px 12px; text-decoration: none; color: var(--rose-dark); }
+.check summary small::after { content: ' · cómo se hace ▾'; color: var(--rose-dark); }

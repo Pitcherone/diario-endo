@@ -1,0 +1,55 @@
+import type { Settings } from '../types';
+import { analyzePhoto, AnalysisError, buildPrompt, parseAnalysis, toBase64, type MealAnalysis } from './gemini';
+
+const OR_URL = 'https://openrouter.ai/api/v1/chat/completions';
+export const OR_MODEL = 'openrouter/free';
+
+/** Análisis con OpenRouter: su router gratuito elige un modelo que entienda fotos. */
+export async function analyzeOpenRouter(blob: Blob, key: string, suspects: string[], fetchImpl: typeof fetch = fetch, timeoutMs = 40000): Promise<MealAnalysis> {
+  const body = {
+    model: OR_MODEL,
+    messages: [{ role: 'user', content: [
+      { type: 'text', text: buildPrompt(suspects) },
+      { type: 'image_url', image_url: { url: `data:${blob.type || 'image/jpeg'};base64,${await toBase64(blob)}` } },
+    ] }],
+  };
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetchImpl(OR_URL, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}`, 'X-Title': 'Diario Endo' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new AnalysisError(ctrl.signal.aborted ? 'OpenRouter tarda demasiado en contestar.' : 'Sin conexión con OpenRouter.');
+  } finally { clearTimeout(t); }
+  if (res.status === 401 || res.status === 403) throw new AnalysisError('OpenRouter rechaza la clave. Revísala en Más → Ajustes.');
+  if (res.status === 429) throw new AnalysisError('OpenRouter: has llegado al límite gratuito de hoy.');
+  if (res.status === 402) throw new AnalysisError('OpenRouter pide saldo para este uso; los modelos gratuitos no están disponibles ahora.');
+  if (!res.ok) throw new AnalysisError(`OpenRouter no ha respondido (error ${res.status}).`);
+  const data = await res.json().catch(() => null);
+  const content = data?.choices?.[0]?.message?.content;
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? content.map((p: any) => p?.text ?? '').join('') : '';
+  return { ...parseAnalysis(text), model: OR_MODEL };
+}
+
+/** Gemini primero; si falla (saturado, sin cupo, sin respuesta) y hay clave de OpenRouter, se usa OpenRouter. */
+export async function analyzeMeal(blob: Blob, s: Settings, fetchImpl: typeof fetch = fetch,
+  sleep?: (ms: number) => Promise<void>): Promise<MealAnalysis> {
+  const g = s.geminiKey?.trim(), o = s.openrouterKey?.trim();
+  if (!g && !o) throw new AnalysisError('Falta la clave de la IA. Ponla en Más → Ajustes (Google Gemini u OpenRouter).');
+  if (!g) return analyzeOpenRouter(blob, o!, s.suspects, fetchImpl);
+  try {
+    // Con reserva disponible, no hacemos esperar a Gemini más de 30 s.
+    return await analyzePhoto(blob, g, s.geminiModel, s.suspects, fetchImpl, sleep, o ? { requestMs: 20000, totalMs: 30000 } : undefined);
+  } catch (err) {
+    if (!o || !(err instanceof AnalysisError) || /Sin conexión/.test(err.message)) throw err;
+    try {
+      return await analyzeOpenRouter(blob, o, s.suspects, fetchImpl);
+    } catch (err2) {
+      throw new AnalysisError(`Google: ${err.message}\nOpenRouter: ${(err2 as Error).message}\nApúntalo a mano o usa un favorito.`);
+    }
+  }
+}

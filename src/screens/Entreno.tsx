@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { db } from '../db';
 import { sessionForDate, useLive } from '../store';
-import { byId } from '../logic/exercises';
+import { byId, mediaFor } from '../logic/exercises';
 import { todayKey } from '../logic/dates';
 import { Card, NumField } from '../components';
 import type { Feeling, Workout } from '../types';
@@ -51,6 +51,7 @@ export function Entreno() {
               const id = `${bi}-${ii}`;
               const ex = byId(it.exerciseId);
               const on = checked.includes(id);
+              const media = mediaFor(it.exerciseId);
               const detail = [it.sets && `${it.sets} series`, it.reps, it.load].filter(Boolean).join(' · ');
               return (
                 <li>
@@ -59,6 +60,12 @@ export function Entreno() {
                     <details>
                       <summary><b>{ex?.name ?? it.exerciseId}</b><small>{detail}{it.note ? ` · ${it.note}` : ''}</small></summary>
                       <p>{ex?.how}</p>
+                      {media && (
+                        <div class="media">
+                          <a class="btn small-text" href={media.video} target="_blank" rel="noopener">▶ Ver vídeo</a>
+                          <a class="btn small-text" href={media.images} target="_blank" rel="noopener">🖼️ Ver imágenes</a>
+                        </div>
+                      )}
                     </details>
                   </div>
                 </li>
