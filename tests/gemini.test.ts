@@ -41,7 +41,7 @@ describe('gemini', () => {
     const body = { candidates: [{ content: { parts: [{ text: JSON.stringify(good) }] } }] };
     let url = '';
     const f = async (u: string) => { url = u; return new Response(JSON.stringify(body), { status: 200 }); };
-    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'KEY', 'gemini-flash-latest', ['pasta'], f as any);
+    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'KEY', 'gemini-2.5-flash', ['pasta'], f as any);
     expect(a.name).toBe('Ensalada de pollo');
     expect(url).toContain('models/gemini-2.5-flash:generateContent');
   });
@@ -77,7 +77,7 @@ describe('modelo retirado (404)', () => {
       if (url.endsWith('/models?pageSize=1000')) return new Response(JSON.stringify(list), { status: 200 });
       return okBody();
     };
-    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'gemini-flash-latest', [], f as any);
+    const a = await analyzePhoto(new Blob(['x'], { type: 'image/jpeg' }), 'k', 'gemini-2.5-flash', [], f as any);
     expect(a.name).toBe('Ensalada de pollo');
     expect(a.model).toBe('gemini-3.5-flash');
     expect(calls[2]).toContain('gemini-3.5-flash:generateContent');
