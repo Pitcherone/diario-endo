@@ -1,3 +1,4 @@
+import { addDays } from './logic/dates';
 import type { ComponentChildren } from 'preact';
 
 export function Card({ title, children, right }: { title?: string; children: ComponentChildren; right?: ComponentChildren }) {
@@ -68,6 +69,21 @@ export function Bar({ label, value, min, max, unit = '' }: { label: string; valu
     <div class="bar">
       <div class="bar-label"><span>{label}</span><span>{Math.round(value)}{unit} / {max != null ? `${min}–${max}` : min}{unit}</span></div>
       <div class="bar-track"><div class={'bar-fill' + (ok ? ' ok' : over ? ' over' : '')} style={{ width: pct + '%' }} /></div>
+    </div>
+  );
+}
+
+/** Selector de día: ◀ fecha ▶ (no deja pasar de hoy). */
+export function DateNav({ date, onChange, today }: { date: string; onChange: (d: string) => void; today: string }) {
+  const label = date === today ? 'Hoy' : new Date(date + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^./, c => c.toUpperCase());
+  const shift = (n: number) => { const k = addDays(date, n); onChange(k > today ? today : k); };
+  return (
+    <div class="date-nav">
+      <button type="button" class="btn icon" aria-label="Día anterior" onClick={() => shift(-1)}>◀</button>
+      <label class="date-label"><b>{label}</b>
+        <input type="date" value={date} max={today} aria-label="Elegir día" onChange={e => onChange((e.target as HTMLInputElement).value || today)} />
+      </label>
+      <button type="button" class="btn icon" aria-label="Día siguiente" disabled={date >= today} onClick={() => shift(1)}>▶</button>
     </div>
   );
 }

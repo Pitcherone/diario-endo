@@ -1,6 +1,6 @@
 export type Bleeding = 'nada' | 'manchado' | 'ligero' | 'medio' | 'abundante';
 export type Feeling = 'facil' | 'bien' | 'duro' | 'dolio';
-export type MealSlot = 'almuerzo' | 'comida' | 'merienda' | 'cena';
+export type MealSlot = 'desayuno' | 'almuerzo' | 'comida' | 'merienda' | 'cena' | 'recena';
 export type MedSlot = 'desayuno' | 'comida' | 'cena' | 'demanda';
 
 export interface DayLog {

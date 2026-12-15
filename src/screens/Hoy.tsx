@@ -6,11 +6,9 @@ import { nowHM, todayKey } from '../logic/dates';
 import { Card, Toggle } from '../components';
 import type { Go } from '../app';
 import type { Favorite, MealSlot } from '../types';
+import { MEAL_SLOTS, SLOT_LABEL } from '../logic/meals';
 
-const SLOTS: { id: MealSlot; label: string }[] = [
-  { id: 'almuerzo', label: 'Almuerzo' }, { id: 'comida', label: 'Comida' },
-  { id: 'merienda', label: 'Merienda' }, { id: 'cena', label: 'Cena' },
-];
+const SLOTS: { id: MealSlot; label: string }[] = MEAL_SLOTS.map(id => ({ id, label: SLOT_LABEL[id] }));
 
 export function Hoy({ go }: { go: Go }) {
   const today = todayKey();
@@ -51,6 +49,8 @@ export function Hoy({ go }: { go: Go }) {
           💾 Hace más de 7 días que no haces copia de seguridad. Toca para hacerla.
         </button>
       )}
+
+      <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Ver calendario: fuerza, pasos y comida sana</button>
 
       <Card title="¿Cómo estás hoy?">
         <button type="button" class="btn primary" onClick={() => go('registro')}>

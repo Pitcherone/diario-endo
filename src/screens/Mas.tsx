@@ -7,14 +7,17 @@ import { saveFile, useLive } from '../store';
 import { Card } from '../components';
 import { Analiticas } from './Analiticas';
 import { Ajustes } from './Ajustes';
+import { Calendario } from './Calendario';
+import type { Go } from '../app';
 
-export function Mas() {
-  const [view, setView] = useState<'menu' | 'analiticas' | 'ajustes'>('menu');
+export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go }) {
+  const [view, setView] = useState<'menu' | 'analiticas' | 'ajustes' | 'calendario'>(initialView ?? 'menu');
   const [msg, setMsg] = useState('');
   const s = useLive(() => getSettings());
 
   if (view === 'analiticas') return <Analiticas back={() => setView('menu')} />;
   if (view === 'ajustes') return <Ajustes back={() => setView('menu')} />;
+  if (view === 'calendario') return <Calendario back={() => setView('menu')} go={go} />;
 
   async function backup() {
     setMsg('');
@@ -49,6 +52,7 @@ export function Mas() {
     <div class="screen">
       <h1>Más</h1>
       <Card>
+        <button type="button" class="btn wide" onClick={() => setView('calendario')}>📅 Calendario</button>
         <button type="button" class="btn wide" onClick={() => setView('analiticas')}>🩸 Analíticas</button>
         <button type="button" class="btn wide" onClick={() => setView('ajustes')}>⚙️ Ajustes (fechas, suplementos, objetivos, IA)</button>
       </Card>

@@ -5,12 +5,12 @@ const OR_URL = 'https://openrouter.ai/api/v1/chat/completions';
 export const OR_MODEL = 'openrouter/free';
 
 /** Análisis con OpenRouter: su router gratuito elige un modelo que entienda fotos. */
-export async function analyzeOpenRouter(blob: Blob, key: string, suspects: string[] | PromptInput, fetchImpl: typeof fetch = fetch, timeoutMs = 40000): Promise<MealAnalysis> {
+export async function analyzeOpenRouter(blob: Blob | null, key: string, suspects: string[] | PromptInput, fetchImpl: typeof fetch = fetch, timeoutMs = 40000): Promise<MealAnalysis> {
   const body = {
     model: OR_MODEL,
     messages: [{ role: 'user', content: [
       { type: 'text', text: buildPrompt(suspects) },
-      { type: 'image_url', image_url: { url: `data:${blob.type || 'image/jpeg'};base64,${await toBase64(blob)}` } },
+      ...(blob ? [{ type: 'image_url', image_url: { url: `data:${blob.type || 'image/jpeg'};base64,${await toBase64(blob)}` } }] : []),
     ] }],
   };
   const ctrl = new AbortController();
@@ -36,9 +36,9 @@ export async function analyzeOpenRouter(blob: Blob, key: string, suspects: strin
 }
 
 /** Gemini primero; si falla (saturado, sin cupo, sin respuesta) y hay clave de OpenRouter, se usa OpenRouter. */
-export async function analyzeMeal(blob: Blob, s: Settings, fetchImpl: typeof fetch = fetch,
-  sleep?: (ms: number) => Promise<void>, answers: Answer[] = []): Promise<MealAnalysis> {
-  const input: PromptInput = { suspects: s.suspects, answers };
+export async function analyzeMeal(blob: Blob | null, s: Settings, fetchImpl: typeof fetch = fetch,
+  sleep?: (ms: number) => Promise<void>, answers: Answer[] = [], description = ''): Promise<MealAnalysis> {
+  const input: PromptInput = { suspects: s.suspects, answers, description, photo: !!blob };
   const g = s.geminiKey?.trim(), o = s.openrouterKey?.trim();
   if (!g && !o) throw new AnalysisError('Falta la clave de la IA. Ponla en Más → Ajustes (Google Gemini u OpenRouter).');
   if (!g) return analyzeOpenRouter(blob, o!, input, fetchImpl);

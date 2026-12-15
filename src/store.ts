@@ -74,3 +74,8 @@ export async function saveFile(blob: Blob, filename: string): Promise<'shared' |
   setTimeout(() => URL.revokeObjectURL(url), 5000);
   return 'downloaded';
 }
+
+/** Sustituye una comida guardada (corregir errores) y recalcula el plato. */
+export async function updateMeal(id: number, m: Omit<Meal, 'plate' | 'id'>): Promise<void> {
+  await db.meals.put({ ...m, id, plate: plateCheck(m.items) });
+}

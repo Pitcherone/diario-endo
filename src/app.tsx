@@ -10,7 +10,7 @@ import { Bienvenida } from './screens/Bienvenida';
 import type { MealSlot } from './types';
 
 export type Tab = 'hoy' | 'registro' | 'comida' | 'entreno' | 'mas';
-export interface NavParams { slot?: MealSlot; }
+export interface NavParams { slot?: MealSlot; date?: string; view?: 'calendario'; }
 export type Go = (tab: Tab, params?: NavParams) => void;
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
@@ -35,9 +35,9 @@ export function App() {
       <main>
         {tab === 'hoy' && <Hoy go={go} />}
         {tab === 'registro' && <Registro />}
-        {tab === 'comida' && <Comida key={params.slot ?? ''} initialSlot={params.slot} />}
-        {tab === 'entreno' && <Entreno />}
-        {tab === 'mas' && <Mas />}
+        {tab === 'comida' && <Comida key={(params.slot ?? '') + (params.date ?? '')} initialSlot={params.slot} initialDate={params.date} />}
+        {tab === 'entreno' && <Entreno key={params.date ?? ''} initialDate={params.date} />}
+        {tab === 'mas' && <Mas key={params.view ?? ''} initialView={params.view} go={go} />}
       </main>
       <nav class="tabs">
         {TABS.map(t => (

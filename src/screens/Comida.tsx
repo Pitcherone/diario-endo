@@ -1,27 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getSettings, saveSettings } from '../db';
-import { addMeal, useLive } from '../store';
+import { addMeal, updateMeal, useLive } from '../store';
 import { shrinkImage, AnalysisError } from '../logic/gemini';
 import { analyzeMeal, OR_MODEL } from '../logic/ai';
 import { dailySummary, EMPTY_NUTRIENTS, plateCheck, scalePortion } from '../logic/nutrition';
 import { todayKey } from '../logic/dates';
-import { Bar, Card, Chips, MultiChips, NumField } from '../components';
-import type { MealItem, MealSlot, Nutrients } from '../types';
+import { Bar, Card, Chips, DateNav, MultiChips, NumField } from '../components';
+import { MEAL_SLOTS, SLOT_LABEL, slotByHour, gramsFromMeasure } from '../logic/meals';
+import type { Meal, MealItem, MealSlot, Nutrients } from '../types';
 
 const PORTIONS: [number, string][] = [[0.5, 'Mitad'], [0.75, 'Algo menos'], [1.25, 'Algo más'], [1.5, 'Mucho más']];
 
-const SLOTS = ['almuerzo', 'comida', 'merienda', 'cena'] as const;
-const SLOT_LABEL = { almuerzo: 'Almuerzo', comida: 'Comida', merienda: 'Merienda', cena: 'Cena' };
 const GROUPS = { carb: 'Hidrato', legume: 'Legumbre', protein: 'Proteína', dairy: 'Lácteo', fat: 'Grasa', veg: 'Verdura', fruit: 'Fruta', other: 'Otro' };
 const NUTRIENT_FIELDS: [keyof Nutrients, string, string][] = [
   ['kcal', 'Calorías', 'kcal'], ['protein', 'Proteína', 'g'], ['carbs', 'Hidratos', 'g'], ['fat', 'Grasa', 'g'],
   ['fiber', 'Fibra', 'g'], ['calcium', 'Calcio', 'mg'], ['iron', 'Hierro', 'mg'],
 ];
-
-function slotByHour(): MealSlot {
-  const h = new Date().getHours();
-  return h < 13 ? 'almuerzo' : h < 17 ? 'comida' : h < 20 ? 'merienda' : 'cena';
-}
 
 interface Draft {
   name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
@@ -29,8 +23,12 @@ interface Draft {
 }
 const emptyDraft = (): Draft => ({ name: '', items: [], nutrients: { ...EMPTY_NUTRIENTS }, tags: [] });
 
-export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
+export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; initialDate?: string }) {
   const today = todayKey();
+  const [date, setDate] = useState(initialDate ?? today);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [description, setDescription] = useState('');
+  const editRef = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<MealSlot>(initialSlot ?? slotByHour());
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState('');
@@ -47,10 +45,11 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
 
   const data = useLive(async () => {
     const s = await getSettings();
-    const meals = await db.meals.where('date').equals(today).toArray();
-    const day = await db.days.get(today);
+    const meals = await db.meals.where('date').equals(date).toArray();
+    meals.sort((a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot));
+    const day = await db.days.get(date);
     return { s, meals, sum: dailySummary(meals, day?.water ?? 0, s.targets) };
-  }, [today]);
+  }, [date]);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -61,15 +60,15 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     if (!f) return;
     const small = await shrinkImage(f).catch(() => f);
     setPhoto(small); setPreview(URL.createObjectURL(small)); setSaved('');
-    await analyze(small);
+    await analyze(small, [], description);
   }
 
-  async function analyze(blob: Blob, withAnswers: { q: string; a: string }[] = []) {
+  async function analyze(blob: Blob | null, withAnswers: { q: string; a: string }[] = [], desc = '') {
     const s = await getSettings();
     const id = ++run.current;
     setBusy(true); setMsg('');
     try {
-      const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers);
+      const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers, desc);
       if (id !== run.current) return; // cancelado
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
@@ -90,12 +89,26 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
     setMsg('Análisis cancelado. Apúntalo a mano abajo o vuelve a analizar.');
   }
 
+  function reset() {
+    setDraft(emptyDraft()); setPhoto(null); setPreview(''); setMsg(''); setAsFav(false); setQuestions([]); setAnswers([]);
+    setEditing(null); setDescription('');
+  }
+
+  function edit(m: Meal) {
+    reset();
+    setEditing(m.id!); setSlot(m.slot); setSaved('');
+    setDraft({ name: m.name, items: m.items, nutrients: m.nutrients, tags: m.tags, vegGrams: m.vegGrams, coffeeMl: m.coffeeMl, flaxGrams: m.flaxGrams, endoComment: m.endoComment });
+    setTimeout(() => editRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }
+
   async function save() {
     const name = draft.name.trim() || 'Comida';
-    await addMeal({ date: today, slot, ...draft, name });
+    const wasEditing = editing != null;
+    if (wasEditing) await updateMeal(editing!, { date, slot, ...draft, name });
+    else await addMeal({ date, slot, ...draft, name });
     if (asFav) await db.favorites.add({ name, slot, items: draft.items, nutrients: draft.nutrients, tags: draft.tags, vegGrams: draft.vegGrams, coffeeMl: draft.coffeeMl, flaxGrams: draft.flaxGrams });
-    setDraft(emptyDraft()); setPhoto(null); setPreview(''); setMsg(''); setAsFav(false); setQuestions([]); setAnswers([]);
-    setSaved(`✓ ${name} guardado en ${SLOT_LABEL[slot]}${asFav ? ' y en favoritos' : ''}`);
+    reset();
+    setSaved(`✓ ${name} ${wasEditing ? 'corregido' : 'guardado'} en ${SLOT_LABEL[slot]}${date === today ? '' : ' del ' + date.split('-').reverse().slice(0, 2).join('/')}${asFav ? ' y en favoritos' : ''}`);
   }
 
   if (!data) return null;
@@ -106,24 +119,29 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
   return (
     <div class="screen">
       <h1>Comida</h1>
-      <Chips options={SLOTS} labels={SLOT_LABEL} value={slot} onChange={v => v && setSlot(v)} />
+      <DateNav date={date} today={today} onChange={d => { setDate(d); setSaved(''); }} />
+      <Chips options={MEAL_SLOTS} labels={SLOT_LABEL} value={slot} onChange={v => v && setSlot(v)} />
 
-      <Card title="1 · Foto del plato">
+      <Card title="1 · Foto o descripción">
         <label class="btn primary file wide">
           📷 Hacer foto
           <input type="file" accept="image/*" capture="environment" onChange={onPhoto} />
         </label>
         {!preview && <p class="muted">Consejo: haz la foto desde arriba, con todo el plato y el tenedor al lado. Así la IA calcula mejor la cantidad.</p>}
         {preview && <img class="photo" src={preview} alt="Foto de la comida" />}
+        <label class="field"><span>{photo ? 'Añade lo que no se ve (opcional)' : 'O cuéntaselo con palabras'}</span>
+          <textarea value={description} placeholder="p. ej. lentejas con chorizo y 2 cucharadas de aceite" onInput={e => setDescription((e.target as HTMLTextAreaElement).value)} />
+        </label>
+        {description.trim() && !busy && <button type="button" class="btn primary wide" onClick={() => analyze(photo, [], description)}>{photo ? 'Recalcular con la foto y mi texto' : 'Calcular con la IA'}</button>}
         {busy && (
           <div class="meal-row">
-            <p class="muted meal-name" role="status">Analizando la foto… (puede tardar hasta 1 minuto)</p>
+            <p class="muted meal-name" role="status">Analizando… (puede tardar hasta 1 minuto)</p>
             <button type="button" class="btn" onClick={cancel}>Cancelar</button>
           </div>
         )}
         {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('La IA tiene') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
         {draft.endoComment && !busy && <p class="endo">💬 {draft.endoComment}</p>}
-        {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo)}>Volver a analizar</button>}
+        {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo, [], description)}>Volver a analizar</button>}
       </Card>
 
       {questions.length > 0 && !busy && (
@@ -135,19 +153,21 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
               <input value={answers[i] ?? ''} placeholder="Tu respuesta" onInput={e => setAnswers(answers.map((x, j) => (j === i ? (e.target as HTMLInputElement).value : x)))} />
             </label>
           ))}
-          <button type="button" class="btn primary wide" disabled={!answers.some(a => a.trim()) || !photo}
-            onClick={() => photo && analyze(photo, questions.map((q, i) => ({ q, a: answers[i] ?? '' })))}>Recalcular con mis respuestas</button>
+          <button type="button" class="btn primary wide" disabled={!answers.some(a => a.trim()) || (!photo && !description.trim())}
+            onClick={() => analyze(photo, questions.map((q, i) => ({ q, a: answers[i] ?? '' })), description)}>Recalcular con mis respuestas</button>
         </div>
       )}
 
-      <Card title="2 · Revisa o apúntalo a mano">
+      <div ref={editRef} class={editing != null ? 'card editing' : 'card'}>
+        <div class="card-head"><h2>{editing != null ? '✏️ Corrigiendo comida guardada' : '2 · Revisa o apúntalo a mano'}</h2></div>
         <label class="field"><span>Nombre</span>
           <input value={draft.name} placeholder="p. ej. Ensalada con pollo" onInput={e => setDraft({ ...draft, name: (e.target as HTMLInputElement).value })} />
         </label>
         <p class="label">Ingredientes</p>
         {draft.items.map((it, i) => (
           <div class="item-row">
-            <input value={it.name} aria-label="Ingrediente" onInput={e => setItem(i, { name: (e.target as HTMLInputElement).value })} />
+            <input value={it.name} aria-label="Ingrediente" placeholder="p. ej. 2 cucharadas de aceite" onInput={e => setItem(i, { name: (e.target as HTMLInputElement).value })}
+              onChange={e => { const g = gramsFromMeasure((e.target as HTMLInputElement).value); if (g != null) setItem(i, { name: (e.target as HTMLInputElement).value, grams: g }); }} />
             <input type="number" inputMode="numeric" value={it.grams ?? ''} aria-label="Gramos" placeholder="g"
               onChange={e => setItem(i, { grams: Number((e.target as HTMLInputElement).value) || undefined })} />
             <select value={it.group ?? 'other'} aria-label="Grupo" onChange={e => setItem(i, { group: (e.target as HTMLSelectElement).value as MealItem['group'] })}>
@@ -187,11 +207,12 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
 
         <label class="toggle"><span>Guardar también como favorito</span>
           <input type="checkbox" checked={asFav} onChange={e => setAsFav((e.target as HTMLInputElement).checked)} /></label>
-        <button type="button" class="btn primary wide" onClick={save}>Guardar comida</button>
+        <button type="button" class="btn primary wide" onClick={save}>{editing != null ? 'Guardar cambios' : 'Guardar comida'}</button>
+        {editing != null && <button type="button" class="btn wide" onClick={() => { reset(); setSaved(''); }}>Cancelar corrección</button>}
         {saved && <p class="ok-text" role="status">{saved}</p>}
-      </Card>
+      </div>
 
-      <Card title="Resumen de hoy">
+      <Card title={date === today ? 'Resumen de hoy' : 'Resumen del día'}>
         <Bar label="Proteína" value={sum.protein} min={s.targets.protein[0]} max={s.targets.protein[1]} unit=" g" />
         <Bar label="Calcio" value={sum.calcium} min={s.targets.calcium} unit=" mg" />
         <Bar label="Fibra" value={sum.fiber} min={s.targets.fiber} unit=" g" />
@@ -199,12 +220,13 @@ export function Comida({ initialSlot }: { initialSlot?: MealSlot }) {
         <Bar label="Lino" value={sum.flaxGrams} min={s.targets.flaxGrams} unit=" g" />
         <Bar label="Agua" value={sum.waterL * 4} min={s.targets.waterGlasses} unit=" vasos" />
         <p class={sum.coffeeMl > s.targets.coffeeMaxMl ? 'error' : 'muted'}>Café: {sum.coffeeMl} ml (máx. {s.targets.coffeeMaxMl})</p>
-        <p class="muted">Platos completos hoy: {sum.mainMealsComplete} · {Math.round(sum.kcal)} kcal (solo orientativo)</p>
+        <p class="muted">Platos completos: {sum.mainMealsComplete} · {Math.round(sum.kcal)} kcal (solo orientativo)</p>
         {Object.keys(sum.suspectsHit).length > 0 && <p class="muted">Sospechosos hoy: {Object.entries(sum.suspectsHit).map(([k, n]) => `${k} ×${n}`).join(', ')}</p>}
         <ul class="list">
           {meals.map(m => (
             <li class="meal-row">
               <span class="meal-name">{SLOT_LABEL[m.slot]}: {m.name}{m.plate.missing.length === 0 ? ' ✓' : ''}</span>
+              <button type="button" class="btn icon" aria-label={`Corregir ${m.name}`} onClick={() => edit(m)}>✏️</button>
               <button type="button" class="btn icon" aria-label={`Borrar ${m.name}`} onClick={() => confirm(`¿Borrar ${m.name}?`) && db.meals.delete(m.id!)}>🗑️</button>
             </li>
           ))}

@@ -13,13 +13,15 @@ export interface MealAnalysis {
 export class AnalysisError extends Error {}
 
 export interface Answer { q: string; a: string }
-export interface PromptInput { suspects: string[]; answers?: Answer[] }
+export interface PromptInput { suspects: string[]; answers?: Answer[]; description?: string; photo?: boolean }
 
 export function buildPrompt(input: string[] | PromptInput): string {
-  const { suspects, answers = [] } = Array.isArray(input) ? { suspects: input } : input;
+  const { suspects, answers = [], description = '', photo = true } = Array.isArray(input) ? { suspects: input } as PromptInput : input;
   const answered = answers.filter(x => x.a.trim());
-  return `Eres un asistente de nutrición. Analiza la foto de esta comida. Es comida casera o de bar de España (por ejemplo tortilla de patata, legumbres, cocido, tostadas con tomate y aceite, ensaladas, guisos, pescado a la plancha): usa raciones y recetas típicas españolas para una mujer adulta.
+  return `Eres un asistente de nutrición. ${photo ? 'Analiza la foto de esta comida.' : 'No hay foto: estima la comida solo con la descripción de la usuaria.'} Es comida casera o de bar de España (por ejemplo tortilla de patata, legumbres, cocido, tostadas con tomate y aceite, ensaladas, guisos, pescado a la plancha): usa raciones y recetas típicas españolas para una mujer adulta.
 Para el tamaño usa las referencias que se vean: un plato llano español mide unos 26 cm, un plato hondo unos 22 cm, un tenedor unos 20 cm, una cuchara sopera unos 17 cm, un vaso unos 200-250 ml, una mano adulta unos 18 cm. Fíjate en cuánto del plato ocupa la comida y en la altura. Si no hay ninguna referencia clara de tamaño, pregunta por la cantidad (por ejemplo si es un plato normal, pequeño o grande).
+${description.trim() ? `La usuaria describe la comida así: «${description.trim()}». Tenlo muy en cuenta.
+` : ''}Si la usuaria habla de medidas caseras, pásalas a gramos: 1 cucharada sopera de aceite ≈ 10 g, de azúcar ≈ 12 g, de miel ≈ 20 g, otras cucharadas ≈ 15 g; 1 cucharadita ≈ 4-5 g; 1 chorrito de aceite ≈ 5 g; 1 vaso o taza ≈ 200 ml; 1 puñado de frutos secos ≈ 30 g; 1 rebanada de pan ≈ 30 g.
 Estima también la grasa oculta: el aceite de oliva de cocinar, freír o aliñar aunque no se vea, y ponlo como ingrediente aparte con sus gramos.
 Si algo importante no se ve claro (cómo está cocinado, si lleva aceite o salsa, el tamaño de la ración, qué es un ingrediente), haz como mucho 3 preguntas cortas en "questions" y da igualmente tu mejor estimación. Si está claro, deja "questions" vacío. No te inventes ingredientes que no se ven.
 Añade "endoComment": una o dos frases breves y amables sobre este plato pensando en alguien con endometriosis que busca una alimentación antiinflamatoria (lo bueno: verdura, fibra, legumbres, pescado azul y omega-3, aceite de oliva, frutos secos; lo que conviene moderar: fritos, ultraprocesados, azúcar, bollería, harinas refinadas, alcohol, mucha carne roja o procesada). No des consejo médico ni hables de curar nada.
@@ -137,12 +139,12 @@ export async function checkKey(key: string, fetchImpl: typeof fetch = fetch): Pr
   return { ok: true, model: r.ids[0], message: `La clave funciona. Modelo disponible: ${r.ids[0]}.` };
 }
 
-export async function analyzePhoto(blob: Blob, key: string, model: string, suspects: string[] | PromptInput, fetchImpl: typeof fetch = fetch,
+export async function analyzePhoto(blob: Blob | null, key: string, model: string, suspects: string[] | PromptInput, fetchImpl: typeof fetch = fetch,
   sleep: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
   limits: { requestMs: number; totalMs: number } = { requestMs: 25000, totalMs: 60000 }): Promise<MealAnalysis> {
   if (!key) throw new AnalysisError('Falta la clave de la IA de Google. Ponla en Más → Ajustes.');
   const body = {
-    contents: [{ parts: [{ text: buildPrompt(suspects) }, { inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] }],
+    contents: [{ parts: [{ text: buildPrompt(suspects) }, ...(blob ? [{ inline_data: { mime_type: blob.type || 'image/jpeg', data: await toBase64(blob) } }] : [])] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
   };
   const busy = (st: number) => st === 500 || st === 502 || st === 503 || st === 504;

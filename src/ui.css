@@ -112,3 +112,18 @@ input:not([type=checkbox]):not([type=range]), select, textarea { min-height: 48p
 
 .endo { background: #eef6f0; border-radius: 12px; padding: 10px 12px; margin: 0; }
 .questions { display: flex; flex-direction: column; gap: 8px; background: #fff8ee; border: 2px solid #e8a33d; scroll-margin-top: 12px; }
+.date-nav { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.date-label { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.date-label input { font-size: .85rem; padding: 4px 8px; }
+.editing { border: 2px solid var(--rose); }
+textarea { width: 100%; min-height: 64px; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+.cal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal th { font-size: .8rem; color: var(--muted, #888); font-weight: 600; padding: 4px 0; }
+.cal td { padding: 2px; vertical-align: top; }
+.cal button { width: 100%; min-height: 58px; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 3px 1px; display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; font: inherit; }
+.cal button.today { border: 2px solid var(--rose); }
+.cal button.sel { background: #f8e9ee; }
+.cal .n { font-size: .8rem; font-weight: 600; }
+.cal .ic { font-size: .72rem; line-height: 1.1; letter-spacing: -1px; word-break: break-all; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
+.cal button:disabled { opacity: .4; cursor: default; }

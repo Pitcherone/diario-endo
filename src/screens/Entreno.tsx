@@ -3,7 +3,7 @@ import { db } from '../db';
 import { sessionForDate, useLive } from '../store';
 import { byId, mediaFor } from '../logic/exercises';
 import { todayKey } from '../logic/dates';
-import { Card, NumField } from '../components';
+import { Card, DateNav, NumField } from '../components';
 import type { Feeling, Workout } from '../types';
 
 const FEELINGS: { id: Feeling; label: string }[] = [
@@ -12,9 +12,10 @@ const FEELINGS: { id: Feeling; label: string }[] = [
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function Entreno() {
+export function Entreno({ initialDate }: { initialDate?: string }) {
   const today = todayKey();
-  const data = useLive(async () => ({ session: await sessionForDate(today), workout: await db.workouts.get(today) }), [today]);
+  const [date, setDate] = useState(initialDate ?? today);
+  const data = useLive(async () => ({ session: await sessionForDate(date), workout: await db.workouts.get(date) }), [date]);
   const [running, setRunning] = useState(false);
   const [secs, setSecs] = useState(0);
 
@@ -26,7 +27,7 @@ export function Entreno() {
 
   if (!data) return null;
   const { session, workout } = data;
-  const base: Workout = workout ?? { date: today, plannedType: session.type, done: false, minutes: 0, checked: [], level: session.level };
+  const base: Workout = workout ?? { date, plannedType: session.type, done: false, minutes: 0, checked: [], level: session.level };
   const checked = base.checked ?? [];
   const save = (patch: Partial<Workout>) => db.workouts.put({ ...base, ...patch });
   const toggle = (id: string) => save({ checked: checked.includes(id) ? checked.filter(c => c !== id) : [...checked, id] });
@@ -34,9 +35,11 @@ export function Entreno() {
 
   return (
     <div class="screen">
+      <DateNav date={date} today={today} onChange={setDate} />
       <h1>{session.title}</h1>
+      {date !== today && <p class="muted">Estás apuntando el entreno de otro día.</p>}
       <p class="muted">{session.totalMinutes} min · nivel {session.level}{session.poolMeters ? ` · objetivo ≈${session.poolMeters} m` : ''}
-        {session.type === 'suave' && ' · hoy toca suave por cómo estás'}</p>
+        {session.type === 'suave' && (date === today ? ' · hoy toca suave por cómo estás' : ' · tocaba suave')}</p>
 
       <div class="timer">
         <span class="big">{fmt(secs)}</span>
