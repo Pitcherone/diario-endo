@@ -7,7 +7,7 @@ export const DEFAULT_SETTINGS: Settings = {
   periodStarts: [],
   cycleLength: 28,
   suspects: DEFAULT_SUSPECTS,
-  targets: { protein: [65, 85], calcium: 1000, fiber: 25, vegGrams: 200, waterGlasses: 8, flaxGrams: 30, coffeeMaxMl: 200, steps: 8000 },
+  targets: { protein: [65, 85], calcium: 1000, fiber: 25, vegGrams: 300, waterGlasses: 8, flaxGrams: 30, coffeeMaxMl: 200, steps: 8000 },
   geminiModel: 'gemini-flash-latest',
   pendingTests: [],
 };
@@ -41,7 +41,9 @@ export const db = new AppDB();
 
 export async function getSettings(): Promise<Settings> {
   const row = await db.settings.get('main');
-  return { ...structuredClone(DEFAULT_SETTINGS), ...(row?.value ?? {}) };
+  const s = { ...structuredClone(DEFAULT_SETTINGS), ...(row?.value ?? {}) };
+  if (s.targets.vegGrams === 200) s.targets = { ...s.targets, vegGrams: 300 }; // antiguo objetivo por defecto
+  return s;
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {

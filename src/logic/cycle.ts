@@ -26,3 +26,18 @@ export function cycleInfo(date: string, s: Settings): CycleInfo {
   }
   return { day, phase, daysToIvf };
 }
+
+export interface HeroText { title: string; subtitle: string | null; ivf: string | null }
+
+export function heroText(date: string, s: Settings): HeroText {
+  const c = cycleInfo(date, s);
+  let ivf: string | null = null;
+  if (!s.hideIvfCountdown && c.daysToIvf != null && c.daysToIvf > 0) {
+    ivf = c.daysToIvf < 7 ? `FIV prevista en unos ${c.daysToIvf} días` : `FIV prevista en unas ${Math.round(c.daysToIvf / 7)} semanas`;
+  }
+  return {
+    title: c.day ? `Día ${c.day} del ciclo` : 'Apunta tu regla cuando quieras',
+    subtitle: c.phase ? PHASE_LABEL[c.phase] : null,
+    ivf,
+  };
+}

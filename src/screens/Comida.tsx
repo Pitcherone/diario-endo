@@ -3,7 +3,7 @@ import { db, getSettings, saveSettings } from '../db';
 import { addMeal, updateMeal, useLive } from '../store';
 import { shrinkImage, AnalysisError } from '../logic/gemini';
 import { analyzeMeal, OR_MODEL } from '../logic/ai';
-import { dailySummary, EMPTY_NUTRIENTS, plateCheck, scalePortion } from '../logic/nutrition';
+import { coffeeCups, dailySummary, EMPTY_NUTRIENTS, itemsToText, plateIdea, scalePortion, vegFromItems } from '../logic/nutrition';
 import { todayKey } from '../logic/dates';
 import { Bar, Card, Chips, DateNav, MultiChips, NumField } from '../components';
 import { MEAL_SLOTS, SLOT_LABEL, slotByHour, gramsFromMeasure } from '../logic/meals';
@@ -26,6 +26,7 @@ const emptyDraft = (): Draft => ({ name: '', items: [], nutrients: { ...EMPTY_NU
 export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; initialDate?: string }) {
   const today = todayKey();
   const [date, setDate] = useState(initialDate ?? today);
+  const [touched, setTouched] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   const [offerOR, setOfferOR] = useState(false);
@@ -75,7 +76,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
       if (id !== run.current) return; // cancelado
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
-      setQuestions(a.questions ?? []); setAnswers((a.questions ?? []).map(() => ''));
+      setQuestions(a.questions ?? []); setAnswers((a.questions ?? []).map(() => '')); setTouched(false);
       const qs = a.questions ?? [];
       setMsg(qs.length ? `La IA tiene ${qs.length === 1 ? 'una duda' : qs.length + ' dudas'}: contesta justo debajo de la foto para afinar el cálculo.`
         : withAnswers.length ? 'Revisa: recalculado con tus respuestas.'
@@ -95,7 +96,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
 
   function reset() {
     setDraft(emptyDraft()); setPhoto(null); setPreview(''); setMsg(''); setAsFav(false); setQuestions([]); setAnswers([]);
-    setEditing(null); setDescription('');
+    setEditing(null); setDescription(''); setTouched(false);
   }
 
   function edit(m: Meal) {
@@ -117,8 +118,14 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
 
   if (!data) return null;
   const { s, meals, sum } = data;
-  const plate = plateCheck(draft.items);
-  const setItem = (i: number, patch: Partial<MealItem>) => setDraft({ ...draft, items: draft.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  const idea = plateIdea(draft.items, slot);
+  /** Cambiar ingredientes recalcula la verdura y ofrece recalcular con la IA. */
+  const setItems = (f: (items: MealItem[]) => MealItem[]) => {
+    setDraft(d => { const items = f(d.items); return { ...d, items, vegGrams: vegFromItems(items) ?? d.vegGrams }; });
+    setTouched(true);
+  };
+  const setItem = (i: number, patch: Partial<MealItem>) => setItems(items => items.map((it, j) => (j === i ? { ...it, ...patch } : it)));
+  const recalc = () => { setTouched(false); analyze(null, [], `Ingredientes corregidos por la usuaria (son los buenos, respeta nombres y gramos): ${itemsToText(draft.items)}.${description.trim() ? ' ' + description.trim() : ''}`); };
 
   return (
     <div class="screen">
@@ -179,17 +186,18 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
         <p class="label">Ingredientes</p>
         {draft.items.map((it, i) => (
           <div class="item-row">
-            <input value={it.name} aria-label="Ingrediente" placeholder="p. ej. 2 cucharadas de aceite" onInput={e => setItem(i, { name: (e.target as HTMLInputElement).value })}
+            <input class="item-name" value={it.name} aria-label="Ingrediente" placeholder="p. ej. 2 cucharadas de aceite" onInput={e => setItem(i, { name: (e.target as HTMLInputElement).value })}
               onChange={e => { const g = gramsFromMeasure((e.target as HTMLInputElement).value); if (g != null) setItem(i, { name: (e.target as HTMLInputElement).value, grams: g }); }} />
             <input type="number" inputMode="numeric" value={it.grams ?? ''} aria-label="Gramos" placeholder="g"
-              onChange={e => setItem(i, { grams: Number((e.target as HTMLInputElement).value) || undefined })} />
+              onInput={e => setItem(i, { grams: Number((e.target as HTMLInputElement).value) || undefined })} />
             <select value={it.group ?? 'other'} aria-label="Grupo" onChange={e => setItem(i, { group: (e.target as HTMLSelectElement).value as MealItem['group'] })}>
               {Object.entries(GROUPS).map(([k, v]) => <option value={k}>{v}</option>)}
             </select>
-            <button type="button" class="btn icon" aria-label="Quitar ingrediente" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, j) => j !== i) })}>✕</button>
+            <button type="button" class="btn icon" aria-label="Quitar ingrediente" onClick={() => setItems(items => items.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
-        <button type="button" class="btn" onClick={() => setDraft({ ...draft, items: [...draft.items, { name: '', group: 'other' }] })}>+ Ingrediente</button>
+        <button type="button" class="btn" onClick={() => setItems(items => [...items, { name: '', group: 'other' }])}>+ Ingrediente</button>
+        {touched && !busy && draft.items.some(i => i.name.trim()) && <button type="button" class="btn wide" onClick={recalc}>🔄 Recalcular con mis cambios</button>}
         {draft.items.some(i => i.grams) && (
           <>
             <p class="label">¿La cantidad no cuadra? Ajusta toda la ración:</p>
@@ -199,9 +207,12 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
           </>
         )}
 
-        <div class={'plate' + (plate.missing.length ? '' : ' ok')}>
-          {plate.missing.length ? <>🍽️ Falta: {plate.missing.join(', ')}. <small>{plate.tip}</small></> : '✓ Plato completo'}
-        </div>
+        {idea && (
+          <details class="plate">
+            <summary>💡 Una idea para este plato</summary>
+            <small>{idea}</small>
+          </details>
+        )}
 
         <details>
           <summary>Nutrientes</summary>
@@ -230,10 +241,11 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
         <Bar label="Calcio" value={sum.calcium} min={s.targets.calcium} unit=" mg" />
         <Bar label="Fibra" value={sum.fiber} min={s.targets.fiber} unit=" g" />
         <Bar label="Verdura" value={sum.vegGrams} min={s.targets.vegGrams} unit=" g" />
-        <Bar label="Lino" value={sum.flaxGrams} min={s.targets.flaxGrams} unit=" g" />
         <Bar label="Agua" value={sum.waterL * 4} min={s.targets.waterGlasses} unit=" vasos" />
-        <p class={sum.coffeeMl > s.targets.coffeeMaxMl ? 'error' : 'muted'}>Café: {sum.coffeeMl} ml (máx. {s.targets.coffeeMaxMl})</p>
-        <p class="muted">Platos completos: {sum.mainMealsComplete} · {Math.round(sum.kcal)} kcal (solo orientativo)</p>
+        <p class="muted">☕ Café: {coffeeCups(sum.coffeeMl)} {coffeeCups(sum.coffeeMl) === 1 ? 'taza' : 'tazas'} (lo recomendable, hasta {coffeeCups(s.targets.coffeeMaxMl)})
+          {sum.flaxGrams > 0 && <> · Lino: {sum.flaxGrams} g</>}</p>
+        <p class="muted">Platos completos: {sum.mainMealsComplete}</p>
+        <details><summary>Más datos</summary><p class="muted">{Math.round(sum.kcal)} kcal (solo orientativo)</p></details>
         {Object.keys(sum.suspectsHit).length > 0 && <p class="muted">Sospechosos hoy: {Object.entries(sum.suspectsHit).map(([k, n]) => `${k} ×${n}`).join(', ')}</p>}
         <ul class="list">
           {meals.map(m => (

@@ -22,7 +22,7 @@ describe('store', () => {
   it('addMeal calcula el plato', async () => {
     const id = await addMeal({ date: '2026-12-14', slot: 'comida', name: 'Pollo con arroz', items: [{ name: 'pollo', group: 'protein' }, { name: 'arroz', group: 'carb' }], nutrients: { kcal: 500, protein: 30, carbs: 50, fat: 10, fiber: 2, calcium: 20, iron: 1, folate: 10, omega3: 0 }, tags: [] });
     const m = await db.meals.get(id);
-    expect(m!.plate.missing).toEqual(['grasa', 'verdura']);
+    expect(m!.plate.missing).toEqual(['verdura']);
   });
 
   it('sessionForDate pasa a suave con dolor ≥7 y respeta modo viaje', async () => {

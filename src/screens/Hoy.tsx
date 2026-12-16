@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { db, getSettings } from '../db';
 import { addMeal, backupOverdue, patchDay, sessionForDate, toggleMedTaken, useLive } from '../store';
-import { cycleInfo, PHASE_LABEL } from '../logic/cycle';
+import { heroText } from '../logic/cycle';
 import { nowHM, todayKey } from '../logic/dates';
 import { Card, Toggle } from '../components';
 import type { Go } from '../app';
@@ -24,7 +24,7 @@ export function Hoy({ go }: { go: Go }) {
   }, [today]);
   if (!data) return null;
   const { s, day, meds, logs, meals, favorites, workout, session, overdue } = data;
-  const c = cycleInfo(today, s);
+  const hero = heroText(today, s);
   const water = day?.water ?? 0;
   const daily = meds.filter(m => m.active && !m.pending && m.slot !== 'demanda').sort((a, b) => a.time.localeCompare(b.time));
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -39,9 +39,8 @@ export function Hoy({ go }: { go: Go }) {
     <div class="screen">
       <header class="hero">
         <p class="date">{fecha}</p>
-        <h1>{c.day ? `Día ${c.day} del ciclo` : 'Día de ciclo desconocido'}</h1>
-        <p>{c.phase ? PHASE_LABEL[c.phase] : 'Apunta el inicio de tu regla en Registro'}
-          {c.daysToIvf != null && c.daysToIvf > 0 && <> · <b>faltan {c.daysToIvf} días para la FIV</b></>}</p>
+        <h1>{hero.title}</h1>
+        {(hero.subtitle || hero.ivf) && <p>{[hero.subtitle, hero.ivf].filter(Boolean).join(' · ')}</p>}
       </header>
 
       {overdue && (

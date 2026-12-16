@@ -106,6 +106,8 @@ export interface Settings {
   cycleLength: number;
   hormonalFrom?: string;
   ivfDate?: string;
+  /** Ocultar la cuenta atrás de la FIV en la cabecera. */
+  hideIvfCountdown?: boolean;
   ivfStimStart?: string;
   programStart?: string;
   suspects: string[];

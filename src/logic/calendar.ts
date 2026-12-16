@@ -18,6 +18,6 @@ export interface DayMarks { fuerza: boolean; otroEntreno: boolean; pasos: boolea
 export function dayMarks({ workout, day, meals, stepsTarget }: { workout?: Workout; day?: DayLog; meals: Meal[]; stepsTarget: number }): DayMarks {
   const done = !!workout?.done;
   const fuerza = done && workout!.plannedType.startsWith('fuerza');
-  const complete = meals.filter(m => m.plate.carb && m.plate.protein && m.plate.fat && m.plate.veg).length;
+  const complete = meals.filter(m => m.plate.carb && m.plate.protein && m.plate.veg).length;
   return { fuerza, otroEntreno: done && !fuerza, pasos: (day?.steps ?? 0) >= stepsTarget, comida: complete >= 2 };
 }

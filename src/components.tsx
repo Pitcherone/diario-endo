@@ -61,14 +61,13 @@ export function NumField({ label, value, onChange, step = 1, suffix }: {
   );
 }
 
-export function Bar({ label, value, min, max, unit = '' }: { label: string; value: number; min: number; max?: number; unit?: string }) {
+export function Bar({ label, value, min, unit = "" }: { label: string; value: number; min: number; max?: number; unit?: string }) {
   const pct = Math.min(100, Math.round((value / (min || 1)) * 100));
-  const ok = value >= min && (max == null || value <= max);
-  const over = max != null && value > max;
+  const ok = value >= min; // pasarse no se marca: sin rojo ni culpa
   return (
     <div class="bar">
-      <div class="bar-label"><span>{label}</span><span>{Math.round(value)}{unit} / {max != null ? `${min}–${max}` : min}{unit}</span></div>
-      <div class="bar-track"><div class={'bar-fill' + (ok ? ' ok' : over ? ' over' : '')} style={{ width: pct + '%' }} /></div>
+      <div class="bar-label"><span>{label}</span><span>{Math.round(value)}{unit}{ok ? ' ✓' : ''}</span></div>
+      <div class="bar-track"><div class={'bar-fill' + (ok ? ' ok' : '')} style={{ width: pct + '%' }} /></div>
     </div>
   );
 }

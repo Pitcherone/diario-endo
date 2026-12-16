@@ -47,6 +47,7 @@ export function Ajustes({ back }: { back: () => void }) {
         <DateField label="Empiezo tratamiento hormonal (sin predecir ovulación)" value={s.hormonalFrom} onChange={v => set({ hormonalFrom: v })} />
         <DateField label="Inicio de la estimulación FIV" value={s.ivfStimStart} onChange={v => set({ ivfStimStart: v })} />
         <DateField label="Fecha prevista de la FIV" value={s.ivfDate} onChange={v => set({ ivfDate: v })} />
+        <Toggle label="Mostrar en Hoy cuánto falta para la FIV" value={!s.hideIvfCountdown} onChange={v => set({ hideIvfCountdown: !v })} />
         <DateField label="Inicio del plan de entreno" value={s.programStart} onChange={v => set({ programStart: v })} />
       </Card>
 
@@ -98,8 +99,7 @@ export function Ajustes({ back }: { back: () => void }) {
           <NumField label="Fibra" suffix="g" value={s.targets.fiber} onChange={v => v && setT({ fiber: v })} />
           <NumField label="Verdura" suffix="g" value={s.targets.vegGrams} onChange={v => v && setT({ vegGrams: v })} />
           <NumField label="Agua" suffix="vasos" value={s.targets.waterGlasses} onChange={v => v && setT({ waterGlasses: v })} />
-          <NumField label="Lino" suffix="g" value={s.targets.flaxGrams} onChange={v => v != null && setT({ flaxGrams: v })} />
-          <NumField label="Café máx." suffix="ml" value={s.targets.coffeeMaxMl} onChange={v => v != null && setT({ coffeeMaxMl: v })} />
+          <NumField label="Café máx." suffix="tazas" value={s.targets.coffeeMaxMl / 100} onChange={v => v != null && setT({ coffeeMaxMl: Math.round(v * 100) })} />
           <NumField label="Pasos" value={s.targets.steps} onChange={v => v && setT({ steps: v })} />
         </div>
       </Card>
