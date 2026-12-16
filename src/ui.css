@@ -129,3 +129,7 @@ textarea { width: 100%; min-height: 64px; font: inherit; padding: 10px; border: 
 .cal button:disabled { opacity: .4; cursor: default; }
 .notice-soft { background: #f6f1f3; border-radius: 12px; padding: 10px 12px; margin: 0; font-size: .92rem; }
 .timer-wrap summary { cursor: pointer; color: var(--muted, #666); padding: 4px 0; }
+details.more > summary { cursor: pointer; list-style: none; }
+details.more > summary h2 { display: inline; }
+details.more > summary::before { content: '▸ '; color: var(--muted); }
+details.more[open] > summary::before { content: '▾ '; }

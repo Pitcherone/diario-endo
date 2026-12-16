@@ -7,7 +7,12 @@ export interface DayLog {
   date: string;
   pain?: number;               // 0-10
   painZones?: string[];        // 'bajo_vientre' | 'lumbar' | 'otra'
-  dyspareunia?: boolean;
+  dyspareunia?: boolean;       // antiguo sí/no
+  dyspareuniaLevel?: number;   // 0-3 dolor en las relaciones
+  bowelPain?: number;          // 0-3 dolor al ir al baño
+  urinePain?: number;          // 0-3 dolor al orinar
+  periodPain?: number;         // 0-3 dolor con la regla
+  stress?: number;             // 1-3 estrés o ansiedad: poco, algo, mucho
   bloating?: number;           // 0-3
   gas?: number;                // 0-3
   bristol?: number | null;     // 1-7, null = no ha ido
