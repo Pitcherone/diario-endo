@@ -28,3 +28,15 @@ describe('copias seguras', () => {
     expect(await db.meds.count()).toBe(2);
   });
 });
+
+import { MED_SLOT_LABEL, takenTime } from '../src/logic/meals';
+describe('tomas y etiquetas', () => {
+  it('las franjas de suplementos se nombran por momento del día, no por comida', () => {
+    expect(MED_SLOT_LABEL.desayuno).toBe('Por la mañana');
+    expect(MED_SLOT_LABEL.cena).toBe('Por la noche');
+  });
+  it('una toma apuntada en un día pasado no lleva la hora de ahora', () => {
+    expect(takenTime('2026-12-14', '2026-12-14', '18:12')).toBe('18:12');
+    expect(takenTime('2026-12-10', '2026-12-14', '18:12')).toBe('');
+  });
+});

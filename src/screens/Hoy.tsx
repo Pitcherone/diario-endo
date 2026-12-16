@@ -46,7 +46,7 @@ export function Hoy({ go }: { go: Go }) {
 
       {overdue && (
         <button type="button" class="notice" onClick={() => go('mas')}>
-          💾 Hace más de 7 días que no haces copia de seguridad. Toca para hacerla.
+          💾 Hace más de dos semanas de tu última copia. Toca para hacerla (un minuto).
         </button>
       )}
 
@@ -66,7 +66,7 @@ export function Hoy({ go }: { go: Go }) {
               return (
                 <li>
                   <button type="button" class={'check' + (log ? ' on' : '')} aria-pressed={!!log}
-                    onClick={() => toggleMedTaken(m.id!, today, nowHM())}>
+                    onClick={() => (!log || confirm(`¿Quitar la toma de ${m.name}?`)) && toggleMedTaken(m.id!, today, nowHM())}>
                     <span class="box">{log ? '✓' : ''}</span>
                     <span><b>{m.name}</b><small>{m.dose} · {m.time}{log ? ` · tomado ${log.time}` : ''}</small></span>
                   </button>

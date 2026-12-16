@@ -35,22 +35,23 @@ export async function analyzeOpenRouter(blob: Blob | null, key: string, suspects
   return { ...parseAnalysis(text), model: OR_MODEL };
 }
 
-/** Gemini primero; si falla (saturado, sin cupo, sin respuesta) y hay clave de OpenRouter, se usa OpenRouter. */
+/** Gemini; si falla y hay clave de OpenRouter, se ofrece probarlo (no se envía la foto sin permiso). */
 export async function analyzeMeal(blob: Blob | null, s: Settings, fetchImpl: typeof fetch = fetch,
-  sleep?: (ms: number) => Promise<void>, answers: Answer[] = [], description = ''): Promise<MealAnalysis> {
+  sleep?: (ms: number) => Promise<void>, answers: Answer[] = [], description = '',
+  opts: { provider?: 'auto' | 'openrouter' } = {}): Promise<MealAnalysis> {
   const input: PromptInput = { suspects: s.suspects, answers, description, photo: !!blob };
   const g = s.geminiKey?.trim(), o = s.openrouterKey?.trim();
   if (!g && !o) throw new AnalysisError('Falta la clave de la IA. Ponla en Más → Ajustes (Google Gemini u OpenRouter).');
-  if (!g) return analyzeOpenRouter(blob, o!, input, fetchImpl);
+  if (!g || opts.provider === 'openrouter') {
+    if (!o) throw new AnalysisError('Falta la clave de OpenRouter. Ponla en Más → Ajustes.');
+    return analyzeOpenRouter(blob, o, input, fetchImpl);
+  }
   try {
-    // Con reserva disponible, no hacemos esperar a Gemini más de 30 s.
     return await analyzePhoto(blob, g, s.geminiModel, input, fetchImpl, sleep, o ? { requestMs: 20000, totalMs: 30000 } : undefined);
   } catch (err) {
     if (!o || !(err instanceof AnalysisError) || /Sin conexión/.test(err.message)) throw err;
-    try {
-      return await analyzeOpenRouter(blob, o, input, fetchImpl);
-    } catch (err2) {
-      throw new AnalysisError(`Google: ${err.message}\nOpenRouter: ${(err2 as Error).message}\nApúntalo a mano o usa un favorito.`);
-    }
+    const offer = new AnalysisError(`${err.message}\nPuedes probar con la IA de reserva (OpenRouter). Ojo: sus modelos gratuitos pueden guardar la foto y usarla para entrenar.`);
+    offer.offerOpenRouter = true;
+    throw offer;
   }
 }

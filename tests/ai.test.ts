@@ -28,10 +28,19 @@ describe('OpenRouter', () => {
 });
 
 describe('analyzeMeal: Gemini y, si falla, OpenRouter', () => {
-  it('si Gemini falla y hay clave de OpenRouter, usa OpenRouter', async () => {
+  it('si Gemini falla y hay clave de OpenRouter, no la usa sin preguntar: ofrece probarla', async () => {
+    const calls: string[] = [];
+    const f = async (url: string) => { calls.push(url); return url.includes('openrouter.ai') ? orOk() : new Response('{}', { status: 429 }); };
+    const s = { ...DEFAULT_SETTINGS, geminiKey: 'g', openrouterKey: 'o' };
+    const err = await analyzeMeal(blob, s, f as any, noSleep).catch(e => e);
+    expect(err).toBeInstanceOf(AnalysisError);
+    expect(err.offerOpenRouter).toBe(true);
+    expect(calls.some(u => u.includes('openrouter.ai'))).toBe(false);
+  });
+  it('con su permiso, usa OpenRouter', async () => {
     const f = async (url: string) => url.includes('openrouter.ai') ? orOk() : new Response('{}', { status: 429 });
     const s = { ...DEFAULT_SETTINGS, geminiKey: 'g', openrouterKey: 'o' };
-    const a = await analyzeMeal(blob, s, f as any, noSleep);
+    const a = await analyzeMeal(blob, s, f as any, noSleep, [], '', { provider: 'openrouter' });
     expect(a.model).toBe('openrouter/free');
   });
   it('solo OpenRouter si no hay clave de Gemini', async () => {
@@ -40,9 +49,9 @@ describe('analyzeMeal: Gemini y, si falla, OpenRouter', () => {
     await analyzeMeal(blob, { ...DEFAULT_SETTINGS, openrouterKey: 'o' }, f as any, noSleep);
     expect(calls.every(u => u.includes('openrouter.ai'))).toBe(true);
   });
-  it('si fallan las dos, el mensaje cuenta ambos', async () => {
+  it('si falla OpenRouter con permiso, lo dice', async () => {
     const f = async () => new Response('{}', { status: 429 });
-    await expect(analyzeMeal(blob, { ...DEFAULT_SETTINGS, geminiKey: 'g', openrouterKey: 'o' }, f as any, noSleep)).rejects.toThrow(/Google[\s\S]*OpenRouter/);
+    await expect(analyzeMeal(blob, { ...DEFAULT_SETTINGS, geminiKey: 'g', openrouterKey: 'o' }, f as any, noSleep, [], '', { provider: 'openrouter' })).rejects.toBeInstanceOf(AnalysisError);
   });
   it('sin ninguna clave pide ponerla', async () => {
     await expect(analyzeMeal(blob, DEFAULT_SETTINGS, (async () => orOk()) as any, noSleep)).rejects.toBeInstanceOf(AnalysisError);

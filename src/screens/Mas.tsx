@@ -14,6 +14,7 @@ export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go })
   const [view, setView] = useState<'menu' | 'analiticas' | 'ajustes' | 'calendario'>(initialView ?? 'menu');
   const [msg, setMsg] = useState('');
   const s = useLive(() => getSettings());
+  const persisted = useLive(async () => (await navigator.storage?.persisted?.()) ?? null);
 
   if (view === 'analiticas') return <Analiticas back={() => setView('menu')} />;
   if (view === 'ajustes') return <Ajustes back={() => setView('menu')} />;
@@ -58,7 +59,9 @@ export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go })
       </Card>
 
       <Card title="Copia de seguridad">
-        <p class="muted">Última copia: {s?.lastBackup ?? 'nunca'}. Los datos solo están en este móvil: haz una copia cada semana.</p>
+        <p class="muted">Última copia: {s?.lastBackup ?? 'nunca'}. Los datos solo están en este móvil: haz una copia cada semana o dos.</p>
+        {persisted != null && <p class="muted">{persisted ? '🔒 El navegador protege tus datos (no los borra si falta espacio).' : 'El navegador aún no protege tus datos del borrado automático: instala la app en la pantalla de inicio y haz copias.'}</p>}
+        <p class="muted">La copia lleva tu historial de salud: envíatela solo a ti (Drive o tu propio correo).</p>
         <button type="button" class="btn primary wide" onClick={backup}>💾 Hacer copia ahora</button>
         <label class="btn file wide">Restaurar una copia
           <input type="file" onChange={e => restore(e, 'replace')} />
@@ -69,7 +72,7 @@ export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go })
       </Card>
 
       <Card title="Recordatorios">
-        <p class="muted">Crea avisos diarios en Google Calendar: suplementos, entreno a las 17:15, registro a las 21:30 y la copia del domingo.</p>
+        <p class="muted">Crea avisos diarios en Google Calendar para tus suplementos y para apuntar cómo estás (21:30). Los avisos no dicen nombres de suplementos ni de la app. Si ya tenías avisos antiguos, bórralos en Google Calendar.</p>
         <button type="button" class="btn wide" onClick={calendar}>📅 Descargar calendario</button>
       </Card>
 

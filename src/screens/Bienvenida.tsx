@@ -26,7 +26,7 @@ export function Bienvenida() {
   return (
     <main class="welcome">
       <h1>Diario Endo</h1>
-      <p>Tu diario de síntomas, ciclo, comida, suplementos y entrenamiento. Todo se guarda <b>solo en este móvil</b>.</p>
+      <p>Tu diario de síntomas, ciclo, comida, suplementos y entrenamiento. Tus datos se guardan <b>en este móvil</b>. Las fotos de comida solo se envían a la IA cuando tú lo pides.</p>
       <label class="btn primary file">
         Cargar datos iniciales
         <input type="file" onChange={e => load(e, 'merge')} />

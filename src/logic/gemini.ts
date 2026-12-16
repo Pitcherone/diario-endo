@@ -10,7 +10,10 @@ export interface MealAnalysis {
   model?: string;
 }
 
-export class AnalysisError extends Error {}
+export class AnalysisError extends Error {
+  /** Google ha fallado y hay clave de OpenRouter: se puede probar con permiso de la usuaria. */
+  offerOpenRouter?: boolean;
+}
 
 export interface Answer { q: string; a: string }
 export interface PromptInput { suspects: string[]; answers?: Answer[]; description?: string; photo?: boolean }

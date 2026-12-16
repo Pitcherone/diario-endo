@@ -1,4 +1,4 @@
-import type { MealSlot } from '../types';
+import type { MealSlot, MedSlot } from '../types';
 
 export const MEAL_SLOTS: MealSlot[] = ['desayuno', 'almuerzo', 'comida', 'merienda', 'cena', 'recena'];
 export const SLOT_LABEL: Record<MealSlot, string> = {
@@ -41,4 +41,12 @@ export function gramsFromMeasure(text: string): number | undefined {
     return Math.round(qty * per);
   }
   return undefined;
+}
+
+/** Las franjas de suplementos se nombran por momento del día: con o sin comida lo dice la clínica. */
+export const MED_SLOT_LABEL: Record<MedSlot, string> = { desayuno: 'Por la mañana', comida: 'A mediodía', cena: 'Por la noche', demanda: 'Si hace falta' };
+
+/** Hora de una toma: la de ahora solo si se apunta hoy; en un día pasado no se sabe. */
+export function takenTime(date: string, today: string, now: string): string {
+  return date === today ? now : '';
 }

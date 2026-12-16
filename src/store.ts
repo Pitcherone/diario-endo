@@ -47,12 +47,13 @@ export async function sessionForDate(date: string): Promise<Session> {
   });
 }
 
-/** Avisa si hay datos y la última copia tiene más de 7 días (o no hay ninguna). */
+/** Avisa si la última copia tiene más de 14 días; sin copia, cuenta desde el primer dato apuntado. */
 export async function backupOverdue(today: string = todayKey()): Promise<boolean> {
-  const hasData = (await db.days.count()) + (await db.meals.count()) + (await db.workouts.count()) > 0;
-  if (!hasData) return false;
+  const firsts = [(await db.days.orderBy('date').first())?.date, (await db.meals.orderBy('date').first())?.date, (await db.workouts.orderBy('date').first())?.date].filter(Boolean) as string[];
+  if (!firsts.length) return false;
   const s = await getSettings();
-  return !s.lastBackup || s.lastBackup < addDays(today, -7);
+  const since = s.lastBackup ?? firsts.sort()[0];
+  return since < addDays(today, -14);
 }
 
 export async function markPeriod(date: string): Promise<void> {

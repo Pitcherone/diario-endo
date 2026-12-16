@@ -6,7 +6,7 @@ import { Card, NumField, Toggle } from '../components';
 import type { Med, MedSlot, Settings, Targets } from '../types';
 
 const MED_SLOTS: MedSlot[] = ['desayuno', 'comida', 'cena', 'demanda'];
-const MED_SLOT_LABEL: Record<MedSlot, string> = { desayuno: 'Con el almuerzo', comida: 'Con la comida', cena: 'Con la cena', demanda: 'Si hace falta' };
+import { MED_SLOT_LABEL } from '../logic/meals';
 
 function DateField({ label, value, onChange }: { label: string; value?: string; onChange: (v?: string) => void }) {
   return (
@@ -51,6 +51,7 @@ export function Ajustes({ back }: { back: () => void }) {
       </Card>
 
       <Card title="Suplementos y medicación">
+        <p class="notice-soft">Esta lista es tu registro. Qué tomar, cuánto y cuándo lo decide tu clínica.</p>
         <ul class="list">
           {meds.map(m => (
             <li class="med">
@@ -70,7 +71,7 @@ export function Ajustes({ back }: { back: () => void }) {
             </select></label>
           <label class="field"><span>Hora</span><input type="time" value={med.time ?? ''} onChange={e => setMed({ ...med, time: (e.target as HTMLInputElement).value })} /></label>
         </div>
-        <Toggle label="Pendiente de consultar con el médico" value={med.pending} onChange={v => setMed({ ...med, pending: v })} />
+        <Toggle label="Pendiente de consultar con la clínica" value={med.pending} onChange={v => setMed({ ...med, pending: v })} />
         <button type="button" class="btn primary wide" onClick={async () => {
           if (!med.name?.trim()) return;
           await db.meds.add({ name: med.name.trim(), dose: med.dose?.trim() ?? '', slot: med.slot ?? 'desayuno', time: med.slot === 'demanda' ? '' : med.time ?? '', active: true, pending: med.pending });

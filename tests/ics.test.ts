@@ -14,22 +14,22 @@ const meds: Med[] = [
 
 describe('calendario .ics', () => {
   const ics = buildICS(meds, DEFAULT_SETTINGS, new Date(2026, 11, 14));
-  it('tiene 6 eventos: 3 franjas + entreno + registro + copia', () => {
+  it('tiene 4 eventos: 3 franjas de suplementos + registro (sin entreno ni copia)', () => {
     expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
-    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(6);
-    expect(ics.match(/RRULE:FREQ=DAILY/g)).toHaveLength(5);
-    expect(ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=SU');
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(4);
+    expect(ics.match(/RRULE:FREQ=DAILY/g)).toHaveLength(4);
     expect(ics.trimEnd().endsWith('END:VCALENDAR')).toBe(true);
   });
-  it('usa horas locales y nombra los suplementos', () => {
+  it('usa horas locales y títulos discretos, sin nombres ni dosis', () => {
     expect(ics).toContain('DTSTART:20261214T110000');
-    expect(ics).toContain('DTSTART:20261214T171500');
     expect(ics).toContain('DTSTART:20261214T213000');
-    expect(ics).toMatch(/SUMMARY:Suplementos desayuno: A\\, B/);
-    expect(ics).not.toContain(' F');
+    expect(ics).toContain('SUMMARY:Mis suplementos (mañana)');
+    expect(ics).not.toMatch(/SUMMARY:.*\bA\b/);
+    expect(ics).not.toContain('A: 1');
+    expect(ics).not.toMatch(/(SUMMARY|X-WR-CALNAME|DESCRIPTION):.*endo/i);
     expect(ics).toContain('BEGIN:VALARM');
   });
-  it('sin suplementos activos solo quedan 3 eventos', () => {
-    expect(buildICS([], DEFAULT_SETTINGS, new Date(2026, 11, 14)).match(/BEGIN:VEVENT/g)).toHaveLength(3);
+  it('sin suplementos activos solo queda el registro', () => {
+    expect(buildICS([], DEFAULT_SETTINGS, new Date(2026, 11, 14)).match(/BEGIN:VEVENT/g)).toHaveLength(1);
   });
 });

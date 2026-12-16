@@ -28,6 +28,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
   const [date, setDate] = useState(initialDate ?? today);
   const [editing, setEditing] = useState<number | null>(null);
   const [description, setDescription] = useState('');
+  const [offerOR, setOfferOR] = useState(false);
   const editRef = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<MealSlot>(initialSlot ?? slotByHour());
   const [photo, setPhoto] = useState<Blob | null>(null);
@@ -42,6 +43,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
   const qRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (questions.length) qRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [questions]);
   const run = useRef(0);
+  const lastCall = useRef<{ blob: Blob | null; withAnswers: { q: string; a: string }[]; desc: string }>({ blob: null, withAnswers: [], desc: '' });
 
   const data = useLive(async () => {
     const s = await getSettings();
@@ -63,12 +65,13 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
     await analyze(small, [], description);
   }
 
-  async function analyze(blob: Blob | null, withAnswers: { q: string; a: string }[] = [], desc = '') {
+  async function analyze(blob: Blob | null, withAnswers: { q: string; a: string }[] = [], desc = '', provider: 'auto' | 'openrouter' = 'auto') {
     const s = await getSettings();
     const id = ++run.current;
-    setBusy(true); setMsg('');
+    setBusy(true); setMsg(''); setOfferOR(false);
+    lastCall.current = { blob, withAnswers, desc };
     try {
-      const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers, desc);
+      const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers, desc, { provider });
       if (id !== run.current) return; // cancelado
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
       setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
@@ -80,6 +83,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
     } catch (err) {
       if (id !== run.current) return;
       setMsg(err instanceof AnalysisError ? err.message : 'No se pudo analizar la foto. Apúntalo a mano abajo.');
+      setOfferOR(err instanceof AnalysisError && !!err.offerOpenRouter);
     } finally { if (id === run.current) setBusy(false); }
   }
 
@@ -123,6 +127,12 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
       <Chips options={MEAL_SLOTS} labels={SLOT_LABEL} value={slot} onChange={v => v && setSlot(v)} />
 
       <Card title="1 · Foto o descripción">
+        {!s.aiNoticeSeen && (
+          <div class="notice-soft">
+            <p>La foto y lo que escribas se envían a la IA de Google para calcular la comida. No incluyas caras ni datos personales. El resto de tus datos no sale del móvil.</p>
+            <button type="button" class="btn small-text" onClick={() => saveSettings({ aiNoticeSeen: true })}>Entendido</button>
+          </div>
+        )}
         <label class="btn primary file wide">
           📷 Hacer foto
           <input type="file" accept="image/*" capture="environment" onChange={onPhoto} />
@@ -140,6 +150,9 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
           </div>
         )}
         {msg && <p class={msg.startsWith('La IA dice') || msg.startsWith('La IA tiene') || msg.startsWith('Revisa') || msg.startsWith('Análisis cancelado') ? 'muted' : 'error'} role="status">{msg}</p>}
+        {offerOR && !busy && (
+          <button type="button" class="btn wide" onClick={() => analyze(lastCall.current.blob, lastCall.current.withAnswers, lastCall.current.desc, 'openrouter')}>Probar con la IA de reserva</button>
+        )}
         {draft.endoComment && !busy && <p class="endo">💬 {draft.endoComment}</p>}
         {photo && !busy && <button type="button" class="btn" onClick={() => analyze(photo, [], description)}>Volver a analizar</button>}
       </Card>

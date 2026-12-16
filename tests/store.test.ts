@@ -34,12 +34,16 @@ describe('store', () => {
     expect((await sessionForDate('2026-12-14')).type).toBe('viaje');
   });
 
-  it('backupOverdue: sin datos no avisa; con datos y sin copia en 7 días sí', async () => {
+  it('backupOverdue: avisa a los 14 días, contando desde el primer dato si nunca hubo copia', async () => {
     expect(await backupOverdue('2026-12-14')).toBe(false);
     await patchDay('2026-12-01', { pain: 1 });
-    expect(await backupOverdue('2026-12-14')).toBe(true);
-    await saveSettings({ lastBackup: '2026-12-10' });
     expect(await backupOverdue('2026-12-14')).toBe(false);
+    await patchDay('2026-11-25', { pain: 1 });
+    expect(await backupOverdue('2026-12-14')).toBe(true);
+    await saveSettings({ lastBackup: '2026-12-01' });
+    expect(await backupOverdue('2026-12-14')).toBe(false);
+    await saveSettings({ lastBackup: '2026-11-29' });
+    expect(await backupOverdue('2026-12-14')).toBe(true);
   });
 
   it('markPeriod añade el inicio de regla una sola vez', async () => {

@@ -116,4 +116,5 @@ export interface Settings {
   lastBackup?: string;
   pendingTests: { name: string; done: boolean }[];
   welcomed?: boolean;
+  aiNoticeSeen?: boolean;
 }

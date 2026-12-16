@@ -1,6 +1,6 @@
 import type { Med, MedSlot, Settings } from '../types';
 
-const SLOT_LABEL: Record<Exclude<MedSlot, 'demanda'>, string> = { desayuno: 'desayuno', comida: 'comida', cena: 'cena' };
+const SLOT_LABEL: Record<Exclude<MedSlot, 'demanda'>, string> = { desayuno: 'mañana', comida: 'mediodía', cena: 'noche' };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
@@ -22,21 +22,18 @@ function event(uid: string, day: Date, hm: string, summary: string, rrule: strin
   ];
 }
 
-/** Horas "flotantes" (sin zona): Google Calendar las coloca en la hora local del móvil. */
+/** Horas "flotantes" (sin zona): Google Calendar las coloca en la hora local del móvil.
+ *  Títulos discretos: el calendario puede verse en la pantalla de bloqueo o estar compartido. */
 export function buildICS(meds: Med[], _s: Settings, from: Date = new Date()): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Diario Endo//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Diario Endo'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mi diario//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Mi diario'];
   for (const slot of ['desayuno', 'comida', 'cena'] as const) {
     const list = meds.filter(m => m.active && !m.pending && m.slot === slot && /^\d{1,2}:\d{2}$/.test(m.time));
     if (!list.length) continue;
     const time = list.map(m => m.time.padStart(5, '0')).sort()[0];
-    const names = list.map(m => m.name.replace(/[,;\\\n]/g, ' ')).join('\\, ');
-    lines.push(...event(`supl-${slot}`, from, time, `Suplementos ${SLOT_LABEL[slot]}: ${names}`, 'FREQ=DAILY', stamp,
-      list.map(m => `${m.name}: ${m.dose}`).join('\n')));
+    lines.push(...event(`supl-${slot}`, from, time, `Mis suplementos (${SLOT_LABEL[slot]})`, 'FREQ=DAILY', stamp));
   }
-  lines.push(...event('entreno', from, '17:15', 'Entreno de 1 h (mira la sesión en Diario Endo)', 'FREQ=DAILY', stamp));
-  lines.push(...event('registro', from, '21:30', 'Registro del día en Diario Endo', 'FREQ=DAILY', stamp));
-  lines.push(...event('copia', from, '20:00', 'Copia de seguridad de Diario Endo', 'FREQ=WEEKLY;BYDAY=SU', stamp));
+  lines.push(...event('registro', from, '21:30', 'Apuntar cómo estoy hoy', 'FREQ=DAILY', stamp));
   lines.push('END:VCALENDAR');
   return lines.join('\r\n') + '\r\n';
 }

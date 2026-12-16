@@ -127,3 +127,4 @@ textarea { width: 100%; min-height: 64px; font: inherit; padding: 10px; border: 
 .cal .ic { font-size: .72rem; line-height: 1.1; letter-spacing: -1px; word-break: break-all; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
 .cal button:disabled { opacity: .4; cursor: default; }
+.notice-soft { background: #f6f1f3; border-radius: 12px; padding: 10px 12px; margin: 0; font-size: .92rem; }

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { db } from '../db';
 import { markPeriod, patchDay, useLive } from '../store';
 import { nowHM, todayKey } from '../logic/dates';
+import { takenTime } from '../logic/meals';
 import { Card, Chips, MultiChips, NumField, Toggle } from '../components';
 import type { Bleeding, DayLog } from '../types';
 
@@ -43,12 +44,12 @@ export function Registro() {
         <Toggle label="Dolor en relaciones" value={day.dyspareunia} onChange={v => set({ dyspareunia: v })} />
         <Toggle label="Dolor lumbar al levantarme" value={day.lowBackAM} onChange={v => set({ lowBackAM: v })} />
         {onDemand.map(m => (
-          <button type="button" class="btn" onClick={() => db.medLogs.add({ medId: m.id!, date, time: nowHM() })}>
+          <button type="button" class="btn" onClick={() => db.medLogs.add({ medId: m.id!, date, time: takenTime(date, todayKey(), nowHM()) })}>
             💊 Tomé {m.name}
           </button>
         ))}
         {logs.filter(l => onDemand.some(m => m.id === l.medId)).map(l => (
-          <p class="muted">✓ {onDemand.find(m => m.id === l.medId)?.name} a las {l.time}
+          <p class="muted">✓ {onDemand.find(m => m.id === l.medId)?.name}{l.time ? ` a las ${l.time}` : ' ese día'}
             <button type="button" class="link" onClick={() => db.medLogs.delete(l.id!)}>quitar</button></p>
         ))}
       </Card>
