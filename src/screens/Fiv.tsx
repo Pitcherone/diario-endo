@@ -96,7 +96,7 @@ export function Fiv({ back }: { back: () => void }) {
             <Toggle label="Es la inyección desencadenante (hora exacta)" value={med.trigger} onChange={v => setMed({ ...med, trigger: v })} />
             <button type="button" class="btn primary wide" onClick={saveMed}>Guardar</button>
             <button type="button" class="btn wide" onClick={() => setMed(null)}>Cancelar</button>
-            {med.id != null && <button type="button" class="link" onClick={async () => { if (confirm('¿Borrar esta línea de la pauta? Si ya la terminaste, mejor usa ⏹️ para guardar el historial.')) { await db.ivfMeds.delete(med.id!); setMed(null); } }}>Borrar</button>}
+            {med.id != null && <button type="button" class="link" onClick={async () => { if (confirm('¿Borrar esta línea de la pauta? Si ya la terminaste, mejor usa ⏹️ para guardar el historial.')) { await db.transaction('rw', db.ivfMeds, db.ivfDoses, async () => { await db.ivfDoses.where('medId').equals(med.id!).delete(); await db.ivfMeds.delete(med.id!); }); setMed(null); } }}>Borrar</button>}
           </div>
         )}
         <p class="muted">{MISSED_DOSE}</p>

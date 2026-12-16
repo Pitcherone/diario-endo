@@ -37,7 +37,9 @@ export function nextLevel(history: Workout[], before: string): number {
     .sort((a, b) => a.date.localeCompare(b.date));
   const prev = done.length ? (done[done.length - 1].level ?? 1) : 1;
   const rated = done.filter(w => w.feeling).slice(-3);
-  if (rated.some(w => w.feeling === 'dolio')) return Math.max(1, prev - 1);
+  // Solo baja si la última valorada dolió (si no, un mismo "me dolió" bajaría varias veces seguidas).
+  if (rated.at(-1)?.feeling === 'dolio') return Math.max(1, prev - 1);
+  if (rated.some(w => w.feeling === 'dolio')) return prev;
   if (rated.length === 3 && rated.every(w => w.feeling === 'facil' || w.feeling === 'bien')) return Math.min(8, prev + 1);
   return prev;
 }
@@ -159,7 +161,7 @@ export function shortVersion(s: Session): Session {
   const main = [...s.blocks].filter(b => b.title !== 'Respirar y soltar').sort((a, b) => b.minutes - a.minutes)[0];
   const mainItems = main.items.slice(0, 3).map(i => ({
     ...i, sets: i.sets ? 2 : undefined,
-    reps: i.exerciseId === 'caminata' || s.type === 'piscina' ? '12 min a ritmo cómodo' : i.reps,
+    reps: i.exerciseId === 'caminata' || i.exerciseId === 'caminata_suave' || s.type === 'piscina' ? '12 min a ritmo cómodo' : i.reps,
   }));
   const blocks = [breathe(), { title: main.title, minutes: 12, items: mainItems }, breathe(5)];
   return { ...s, title: `${s.title} · versión de 20 min`, blocks, totalMinutes: 20, short: true };

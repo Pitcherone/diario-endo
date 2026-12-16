@@ -71,7 +71,7 @@ export function Hoy({ go }: { go: Go }) {
         </Card>
       )}
 
-      {inIvf && (todayMeds.length > 0 || tomorrowMeds.length > 0 || appts.length > 0) && (
+      {(inIvf || s.ivfPhase === 'preparacion') && (todayMeds.length > 0 || tomorrowMeds.length > 0 || appts.length > 0) && (
         <Card title="Tratamiento">
           <ul class="list">
             {todayMeds.map(m => {
@@ -82,7 +82,7 @@ export function Hoy({ go }: { go: Go }) {
                     <span class="meal-name"><b>{m.time} · {m.drug}</b><small>{m.dose} · {m.route}{m.trigger ? ' · ⚠️ hora exacta' : ''}{m.note ? ` · ${m.note}` : ''}</small></span>
                     {dose
                       ? <button type="button" class="btn small-text" onClick={() => confirm(`¿Quitar la toma de ${m.drug}?`) && db.ivfDoses.delete(dose.id!)}>✓ {dose.time}</button>
-                      : <button type="button" class="btn primary" onClick={() => db.ivfDoses.add({ medId: m.id!, date: today, time: nowHM() })}>Puesta</button>}
+                      : <button type="button" class="btn primary" onClick={() => db.transaction('rw', db.ivfDoses, async () => { if (!(await db.ivfDoses.where('date').equals(today).filter(d => d.medId === m.id).count())) await db.ivfDoses.add({ medId: m.id!, date: today, time: nowHM() }); })}>Puesta</button>}
                   </div>
                   {dose && m.route === 'subcutánea' && (
                     <div class="chips">{SITES.map(site => <button type="button" class={'chip' + (dose.site === site ? ' on' : '')} onClick={() => db.ivfDoses.update(dose.id!, { site: dose.site === site ? undefined : site })}>{site}</button>)}</div>

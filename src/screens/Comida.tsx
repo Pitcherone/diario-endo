@@ -189,7 +189,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
             <input class="item-name" value={it.name} aria-label="Ingrediente" placeholder="p. ej. 2 cucharadas de aceite" onInput={e => setItem(i, { name: (e.target as HTMLInputElement).value })}
               onChange={e => { const g = gramsFromMeasure((e.target as HTMLInputElement).value); if (g != null) setItem(i, { name: (e.target as HTMLInputElement).value, grams: g }); }} />
             <input type="number" inputMode="numeric" value={it.grams ?? ''} aria-label="Gramos" placeholder="g"
-              onInput={e => setItem(i, { grams: Number((e.target as HTMLInputElement).value) || undefined })} />
+              onInput={e => { const v = (e.target as HTMLInputElement).value; if (v === '' || !isNaN(Number(v))) setItem(i, { grams: v === '' ? undefined : Number(v) }); }} />
             <select value={it.group ?? 'other'} aria-label="Grupo" onChange={e => setItem(i, { group: (e.target as HTMLSelectElement).value as MealItem['group'] })}>
               {Object.entries(GROUPS).map(([k, v]) => <option value={k}>{v}</option>)}
             </select>

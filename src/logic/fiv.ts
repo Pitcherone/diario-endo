@@ -1,5 +1,5 @@
 import type { Appointment, IvfMed, IvfPhase, Settings } from '../types';
-import { diffDays } from './dates';
+import { diffDays, todayKey } from './dates';
 
 export const IVF_PHASES: IvfPhase[] = ['preparacion', 'supresion', 'estimulacion', 'puncion', 'transferencia', 'betaespera'];
 export const IVF_PHASE_LABEL: Record<IvfPhase, string> = {
@@ -62,25 +62,28 @@ export function alarmInfo(s: Settings): AlarmInfo {
 const pad = (n: number) => String(n).padStart(2, '0');
 const compact = (d: string) => d.replace(/-/g, '');
 
-function ev(uid: string, date: string, hm: string, summary: string, stamp: string, until?: string, minutes = 10): string[] {
+function ev(uid: string, date: string, hm: string, summary: string, stamp: string, rrule?: string, minutes = 10): string[] {
   const [h, m] = hm.split(':');
   return [
     'BEGIN:VEVENT', `UID:${uid}@diario-endo`, `DTSTAMP:${stamp}`,
     `DTSTART:${compact(date)}T${pad(+h)}${pad(+m)}00`, `DURATION:PT${minutes}M`, `SUMMARY:${summary}`,
-    ...(until ? [`RRULE:FREQ=DAILY;UNTIL=${compact(until)}T235959`] : []),
+    ...(rrule ? [`RRULE:${rrule}`] : []),
     'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${summary}`, 'TRIGGER:-PT10M', 'END:VALARM',
     'END:VEVENT',
   ];
 }
 
 /** Agenda del tratamiento para el calendario del móvil: sin nombres de fármacos, dosis ni notas. */
-export function agendaICS(meds: IvfMed[], appts: Appointment[]): string {
+export function agendaICS(meds: IvfMed[], appts: Appointment[], today: string = todayKey()): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mi diario//ES', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Mi agenda'];
   for (const m of meds) {
     if (!/^\d{1,2}:\d{2}$/.test(m.time)) continue;
-    const until = m.end && m.end > m.start ? m.end : undefined;
-    lines.push(...ev(`trat-${m.id ?? m.start + m.time}`, m.start, m.time, m.trigger ? 'Tratamiento (hora exacta)' : 'Tratamiento', stamp, until));
+    if (m.end && m.end < today) continue;
+    const start = m.start < today ? today : m.start;
+    // Sin fecha de fin: 60 días; se vuelve a exportar si la pauta sigue.
+    const rrule = !m.end ? 'FREQ=DAILY;COUNT=60' : m.end > start ? `FREQ=DAILY;UNTIL=${compact(m.end)}T235959` : undefined;
+    lines.push(...ev(`trat-${m.id ?? m.start + m.time}`, start, m.time, m.trigger ? 'Tratamiento (hora exacta)' : 'Tratamiento', stamp, rrule));
   }
   for (const a of appts) lines.push(...ev(`cita-${a.id ?? a.date}`, a.date, a.time && /^\d{1,2}:\d{2}$/.test(a.time) ? a.time : '09:00', 'Cita', stamp, undefined, 60));
   lines.push('END:VCALENDAR');
