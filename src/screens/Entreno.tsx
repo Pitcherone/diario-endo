@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { db } from '../db';
 import { sessionForDate, useLive } from '../store';
-import { shortVersion, weekPlan } from '../logic/training';
+import { exerciseSteps, shortVersion, weekPlan } from '../logic/training';
 import { FIGURES, figureSvg } from '../logic/figures';
 import { addDays, weekday } from '../logic/dates';
 import { getSettings } from '../db';
 import { weekIndexFor } from '../logic/training';
 import { byId, mediaFor } from '../logic/exercises';
 import { todayKey } from '../logic/dates';
-import { Card, DateNav, ExerciseFigure, NumField } from '../components';
+import { Card, DateNav, ExerciseFigure, GuidedTimer, NumField } from '../components';
 import type { Go } from '../app';
 import type { Feeling, Workout } from '../types';
 
@@ -87,6 +87,7 @@ export function Entreno({ initialDate, go }: { initialDate?: string; go?: Go }) 
                     <div class="ex-body">
                     <details class="ex-more">
                       <summary><b>{ex?.name ?? it.exerciseId}</b><small>{detail}{it.note ? ` · ${it.note}` : ''}</small><span class="ex-hint">ver cómo se hace ▾</span></summary>
+                      <GuidedTimer steps={exerciseSteps(it, session.type)} onFinish={() => { if (!on) toggle(id); }} />
                       {FIGURES[it.exerciseId] && <ExerciseFigure frames={FIGURES[it.exerciseId].frames.map(f => ({ svg: figureSvg(f), cap: f.cap }))} />}
                       <p>{ex?.how}</p>
                       {ex?.stop && <p class="muted">✋ {ex.stop}</p>}

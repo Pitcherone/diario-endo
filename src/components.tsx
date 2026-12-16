@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { addDays } from './logic/dates';
 import type { ComponentChildren } from 'preact';
 
@@ -114,6 +114,49 @@ export function ExerciseFigure({ frames }: { frames: { svg: string; cap?: string
           <figure><div class="fig-svg" dangerouslySetInnerHTML={{ __html: f.svg }} />{f.cap && <figcaption>{f.cap}</figcaption>}</figure>
         </>
       ))}
+    </div>
+  );
+}
+
+function beep() {
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    const ctx = new Ctx(); const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.2; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.35); o.onended = () => ctx.close();
+  } catch { /* sin sonido */ }
+  navigator.vibrate?.(300);
+}
+
+/** Cronómetro guiado: serie a serie, con cuenta atrás en descansos y ejercicios por tiempo. */
+export function GuidedTimer({ steps, onFinish }: { steps: { kind: 'work' | 'rest'; label: string; seconds?: number }[]; onFinish: () => void }) {
+  const [i, setI] = useState(-1);
+  const [left, setLeft] = useState(0);
+  const step = steps[i];
+  useEffect(() => {
+    if (!step?.seconds) return;
+    setLeft(step.seconds);
+    const id = setInterval(() => setLeft(l => {
+      if (l <= 1) { clearInterval(id); beep(); setTimeout(() => next(), 0); return 0; }
+      return l - 1;
+    }), 1000);
+    return () => clearInterval(id);
+  }, [i]);
+  useEffect(() => { if (i === steps.length) onFinish(); }, [i]);
+  function next() {
+    setI(cur => Math.min(cur + 1, steps.length));
+  }
+  if (i < 0) return <button type="button" class="btn small-text" onClick={() => setI(0)}>▶ Hacerlo con guía</button>;
+  if (i >= steps.length) return <p class="ok-text">✓ ¡Hecho! <button type="button" class="link" onClick={() => setI(-1)}>repetir</button></p>;
+  const mm = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return (
+    <div class={'guided ' + step.kind} role="status" aria-live="polite">
+      <p class="guided-label">{step.kind === 'rest' ? '😮‍💨 ' : '⏱️ '}{step.label}</p>
+      {step.seconds ? <p class="guided-time">{mm}</p> : <p class="muted">Hazlo a tu ritmo y toca «Hecho» al terminar.</p>}
+      <div class="row">
+        <button type="button" class="btn primary" onClick={next}>{step.kind === 'rest' ? 'Saltar descanso' : step.seconds ? 'Terminar ya' : 'Hecho'}</button>
+        <button type="button" class="link" onClick={() => setI(-1)}>parar</button>
+      </div>
     </div>
   );
 }

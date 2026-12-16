@@ -82,3 +82,16 @@ export async function saveFile(blob: Blob, filename: string): Promise<'shared' |
 export async function updateMeal(id: number, m: Omit<Meal, 'plate' | 'id'>): Promise<void> {
   await db.meals.put({ ...m, id, plate: plateCheck(m.items) });
 }
+
+/** Apunta una toma suelta (p. ej. un ibuprofeno). Si la medicación no existe, la crea como «a demanda». */
+export async function logExtraMed(name: string, date: string, time: string): Promise<void> {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (!clean) return;
+  await db.transaction('rw', db.meds, db.medLogs, async () => {
+    const found = await db.meds.filter(m => m.slot === 'demanda' && m.name.trim().toLowerCase() === clean.toLowerCase()).first();
+    let medId = found?.id;
+    if (found && !found.active) await db.meds.update(found.id!, { active: true });
+    if (medId == null) medId = await db.meds.add({ name: clean, dose: '', slot: 'demanda', time: '', active: true });
+    await db.medLogs.add({ medId, date, time });
+  });
+}

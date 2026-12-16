@@ -1,10 +1,14 @@
 import { useState } from 'preact/hooks';
 import { db, getSettings } from '../db';
-import { addMeal, backupOverdue, patchDay, sessionForDate, toggleMedTaken, useLive } from '../store';
+import { addMeal, backupOverdue, saveFile, patchDay, sessionForDate, toggleMedTaken, useLive } from '../store';
 import { heroText } from '../logic/cycle';
 import { absenceMessage, dailyMessage, PAIN_CARD } from '../logic/cuidado';
 import { ACTIVE_PHASES, alarmInfo, analgesicNotice, BETA_TEXT, medsForDate, MISSED_DOSE, SITES } from '../logic/fiv';
-import { addDays } from '../logic/dates';
+import { addDays, weekday } from '../logic/dates';
+import { dayMarks } from '../logic/calendar';
+import { weekSummary } from '../logic/summary';
+import { exportAll } from '../logic/backup';
+import { saveSettings } from '../db';
 import { nowHM, todayKey } from '../logic/dates';
 import { Card, Toggle } from '../components';
 import type { Go } from '../app';
@@ -16,6 +20,7 @@ const SLOTS: { id: MealSlot; label: string }[] = MEAL_SLOTS.map(id => ({ id, lab
 export function Hoy({ go }: { go: Go }) {
   const today = todayKey();
   const [favFor, setFavFor] = useState<MealSlot | null>(null);
+  const [backupMsg, setBackupMsg] = useState('');
   const data = useLive(async () => {
     const s = await getSettings();
     const [day, meds, logs, meals, favorites, workout, session, overdue] = await Promise.all([
@@ -28,10 +33,20 @@ export function Hoy({ go }: { go: Go }) {
     const tomorrow = addDays(today, 1);
     const [ivfMeds, doses, appts] = await Promise.all([db.ivfMeds.toArray(), db.ivfDoses.where('date').equals(today).toArray(),
       db.appointments.where('date').between(today, tomorrow, true, true).toArray()]);
-    return { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow };
+    let week = null;
+    if (weekday(today) === 6) {
+      const monday = addDays(today, -6);
+      const [wDays, wMeals, wWork] = await Promise.all([db.days.where('date').between(monday, today, true, true).toArray(),
+        db.meals.where('date').between(monday, today, true, true).toArray(), db.workouts.where('date').between(monday, today, true, true).toArray()]);
+      week = weekSummary(Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(d => {
+        const dl = wDays.find(x => x.date === d);
+        return { date: d, steps: dl?.steps, marks: dayMarks({ day: dl, workout: wWork.find(w => w.date === d), meals: wMeals.filter(m => m.date === d), stepsTarget: s.targets.steps }) };
+      }));
+    }
+    return { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow, week };
   }, [today]);
   if (!data) return null;
-  const { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow } = data;
+  const { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow, week } = data;
   const inIvf = !!s.ivfPhase && ACTIVE_PHASES.includes(s.ivfPhase);
   const todayMeds = medsForDate(ivfMeds, today), tomorrowMeds = medsForDate(ivfMeds, tomorrow);
   const alarm = alarmInfo(s);
@@ -111,11 +126,27 @@ export function Hoy({ go }: { go: Go }) {
         </details>
       )}
 
-      {overdue && (
-        <button type="button" class="notice" onClick={() => go('mas')}>
-          💾 Hace más de dos semanas de tu última copia. Toca para hacerla (un minuto).
-        </button>
+      {week && (
+        <Card title="🌿 Tu semana">
+          {week.lines.length > 0 && <ul class="tips">{week.lines.map(l => <li>{l}</li>)}</ul>}
+          {week.gentle && <p>{week.gentle}</p>}
+        </Card>
       )}
+
+      {overdue && (
+        <div class="notice">
+          <p>💾 Hace más de dos semanas de tu última copia. Tus datos solo están en este móvil: guárdalos en Drive o envíatelos por WhatsApp.</p>
+          <button type="button" class="btn primary" onClick={async () => {
+            setBackupMsg('');
+            try {
+              const how = await saveFile(await exportAll(), `diario-endo-${today}.json`);
+              await saveSettings({ lastBackup: today });
+              setBackupMsg(how === 'shared' ? '✓ Copia hecha.' : '✓ Copia descargada en el móvil.');
+            } catch (e) { if ((e as Error).name !== 'AbortError') setBackupMsg('No se pudo: ' + (e as Error).message); }
+          }}>Guardar copia ahora</button>
+        </div>
+      )}
+      {backupMsg && <p class="ok-text">{backupMsg}</p>}
 
       <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Calendario: lo que has conseguido este mes</button>
 

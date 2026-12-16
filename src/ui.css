@@ -153,3 +153,10 @@ pre.report { white-space: pre-wrap; font-family: inherit; font-size: .9rem; back
 .ex-more > summary::-webkit-details-marker { display: none; }
 .ex-hint { font-size: .85em; color: var(--accent, #8e4459); }
 .ex-more[open] .ex-hint { visibility: hidden; height: 0; }
+.guided { border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: #f7eef1; }
+.guided.rest { background: #eef4f1; }
+.guided-label { font-weight: 600; margin: 0 0 4px; }
+.guided-time { font-size: 2.2em; font-variant-numeric: tabular-nums; margin: 0 0 6px; }
+.guided .row { display: flex; gap: 12px; align-items: center; }
+.extra-med { margin-top: 8px; }
+.extra-med > summary { cursor: pointer; padding: 6px 0; }

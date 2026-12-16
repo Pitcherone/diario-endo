@@ -176,3 +176,21 @@ export function weekPlan(date: string, ctx: TrainingCtx): { date: string; type: 
     return { date: d, type: s.type, title: s.title, minutes: s.totalMinutes };
   });
 }
+
+export interface TimerStep { kind: 'work' | 'rest'; label: string; seconds?: number }
+
+/** Pasos del cronómetro guiado: series con descanso, o cuenta atrás si va por tiempo. */
+export function exerciseSteps(it: SessionItem, type: string): TimerStep[] {
+  const reps = it.reps ?? '';
+  const t = reps.match(/(\d+)(?:\s*–\s*\d+)?\s*(min|s)\b/);
+  const seconds = t ? Number(t[1]) * (t[2] === 'min' ? 60 : 1) : undefined;
+  const sets = it.sets ?? 1;
+  const rest = type.startsWith('fuerza') ? 60 : 30;
+  const out: TimerStep[] = [];
+  for (let i = 1; i <= sets; i++) {
+    if (i > 1) out.push({ kind: 'rest', label: 'Descansa', seconds: rest });
+    const label = sets > 1 ? `Serie ${i} de ${sets}${reps ? ' · ' + reps : ''}` : reps || 'Hazlo a tu ritmo';
+    out.push(seconds ? { kind: 'work', label, seconds } : { kind: 'work', label });
+  }
+  return out;
+}

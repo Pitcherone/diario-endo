@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, getSettings } from '../db';
-import { markPeriod, patchDay, useLive } from '../store';
+import { logExtraMed, markPeriod, patchDay, useLive } from '../store';
 import { addDays, nowHM, todayKey } from '../logic/dates';
 import { takenTime } from '../logic/meals';
 import { analgesicNotice } from '../logic/fiv';
@@ -23,6 +23,8 @@ export function Registro() {
   const [date, setDate] = useState(today);
   const [done, setDone] = useState(false);
   const [periodMsg, setPeriodMsg] = useState('');
+  const [extraName, setExtraName] = useState('');
+  const [extraTime, setExtraTime] = useState('');
   const data = useLive(async () => ({
     day: (await db.days.get(date)) ?? ({ date } as DayLog),
     prev: await db.days.get(addDays(date, -1)),
@@ -64,7 +66,7 @@ export function Registro() {
           <span class="big">{day.pain ?? '–'}</span>
         </label>
         <button type="button" class={'chip' + (day.pain === 0 ? ' on' : '')} aria-pressed={day.pain === 0} onClick={() => set({ pain: 0 })}>Sin dolor</button>
-        {onDemand.length > 0 && analgesicNotice(s.ivfPhase) && <p class="notice-soft">{analgesicNotice(s.ivfPhase)}</p>}
+        {analgesicNotice(s.ivfPhase) && <p class="notice-soft">{analgesicNotice(s.ivfPhase)}</p>}
         {onDemand.map(m => (
           <button type="button" class="btn" onClick={() => db.medLogs.add({ medId: m.id!, date, time: takenTime(date, today, nowHM()) })}>
             💊 Tomé {m.name}
@@ -74,6 +76,20 @@ export function Registro() {
           <p class="muted">✓ {onDemand.find(m => m.id === l.medId)?.name}{l.time ? ` a las ${l.time}` : ' ese día'}
             <button type="button" class="link" onClick={() => db.medLogs.delete(l.id!)}>quitar</button></p>
         ))}
+        <details class="extra-med">
+          <summary>💊 ¿Has tomado algo más? (ibuprofeno, paracetamol…)</summary>
+          <label class="field"><span>Qué has tomado</span>
+            <input list="med-names" value={extraName} placeholder="p. ej. Ibuprofeno 600" onInput={e => setExtraName((e.target as HTMLInputElement).value)} />
+          </label>
+          <datalist id="med-names">{onDemand.map(m => <option value={m.name} />)}</datalist>
+          <label class="field"><span>Hora</span>
+            <input type="time" value={extraTime} onInput={e => setExtraTime((e.target as HTMLInputElement).value)} />
+          </label>
+          <button type="button" class="btn" disabled={!extraName.trim()} onClick={async () => {
+            await logExtraMed(extraName, date, extraTime || takenTime(date, today, nowHM())); setExtraName(''); setExtraTime('');
+          }}>Apuntar toma</button>
+          <p class="muted">La próxima vez te saldrá como botón para apuntarlo con un toque.</p>
+        </details>
 
         <p class="label">Hinchazón</p>
         <Chips options={LEVEL4} labels={LEVEL4_LABEL} value={day.bloating} onChange={v => set({ bloating: v })} />
