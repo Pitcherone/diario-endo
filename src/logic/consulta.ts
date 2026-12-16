@@ -1,9 +1,9 @@
-import type { DayLog, Lab, Med, MedLog, Settings } from '../types';
+import type { DayLog, Lab, Meal, Med, MedLog, Settings } from '../types';
 import { addDays, diffDays } from './dates';
 import { dyspLevel } from './registro';
 import { IVF_PHASE_LABEL } from './fiv';
 
-export interface ConsultaData { days: DayLog[]; meds: Med[]; logs: MedLog[]; labs: Lab[]; s: Settings; today: string }
+export interface ConsultaData { days: DayLog[]; meds: Med[]; logs: MedLog[]; labs: Lab[]; meals?: Meal[]; s: Settings; today: string }
 
 const dm = (d: string) => d.split('-').reverse().slice(0, 2).join('/');
 const dmy = (d: string) => d.split('-').reverse().join('/');
@@ -14,7 +14,7 @@ export function doubtFromMed(m: Med): string {
 }
 
 /** Resumen en texto para llevar a la consulta. Datos, sin juicios ni umbrales. */
-export function consultaReport({ days, meds, logs, labs, s, today }: ConsultaData): string {
+export function consultaReport({ days, meds, logs, labs, meals = [], s, today }: ConsultaData): string {
   const from90 = addDays(today, -90), from30 = addDays(today, -29);
   const recent = days.filter(d => d.date >= from90 && d.date <= today);
   const out: string[] = [`Resumen para la consulta · ${dmy(today)}`, ''];
@@ -55,6 +55,12 @@ export function consultaReport({ days, meds, logs, labs, s, today }: ConsultaDat
   const shown = sym.filter(([, n]) => n > 0);
   out.push('', 'Síntomas (últimos 3 meses)');
   out.push(...(shown.length ? shown.map(([l, n]) => `- ${l}: ${plural(n, 'día', 'días')}`) : ['- Sin datos']));
+
+  const bad = meals.filter(m => m.date >= from90 && m.date <= today && m.feltBad?.trim()).sort((a, b) => a.date.localeCompare(b.date));
+  if (bad.length) {
+    out.push('', 'Comidas que sentaron mal (últimos 3 meses)');
+    out.push(...bad.map(m => `- ${dm(m.date)}: ${m.feltBad!.trim()} (${m.name})`));
+  }
 
   // Medicación a demanda
   const onDemand = meds.filter(m => m.slot === 'demanda');

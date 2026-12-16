@@ -57,6 +57,7 @@ export interface Meal {
   flaxGrams?: number;
   fromFavorite?: number;
   endoComment?: string;
+  feltBad?: string;      // lo que escribe ella si algo le sentó mal
 }
 
 export interface Favorite {

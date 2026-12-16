@@ -3,9 +3,9 @@ import { db, getSettings, saveSettings } from '../db';
 import { addMeal, updateMeal, useLive } from '../store';
 import { shrinkImage, AnalysisError } from '../logic/gemini';
 import { analyzeMeal, OR_MODEL } from '../logic/ai';
-import { coffeeCups, dailySummary, EMPTY_NUTRIENTS, itemsToText, plateIdea, scalePortion, vegFromItems } from '../logic/nutrition';
+import { coffeeCups, dailySummary, feltBadHistory, EMPTY_NUTRIENTS, itemsToText, plateIdea, scalePortion, vegFromItems } from '../logic/nutrition';
 import { todayKey } from '../logic/dates';
-import { Bar, Card, Chips, DateNav, MultiChips, NumField } from '../components';
+import { Bar, Card, Chips, DateNav, NumField } from '../components';
 import { MEAL_SLOTS, SLOT_LABEL, slotByHour, gramsFromMeasure } from '../logic/meals';
 import type { Meal, MealItem, MealSlot, Nutrients } from '../types';
 
@@ -18,7 +18,7 @@ const NUTRIENT_FIELDS: [keyof Nutrients, string, string][] = [
 ];
 
 interface Draft {
-  name: string; items: MealItem[]; nutrients: Nutrients; tags: string[];
+  name: string; items: MealItem[]; nutrients: Nutrients; tags: string[]; feltBad?: string;
   vegGrams?: number; coffeeMl?: number; flaxGrams?: number; endoComment?: string;
 }
 const emptyDraft = (): Draft => ({ name: '', items: [], nutrients: { ...EMPTY_NUTRIENTS }, tags: [] });
@@ -51,7 +51,8 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
     const meals = await db.meals.where('date').equals(date).toArray();
     meals.sort((a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot));
     const day = await db.days.get(date);
-    return { s, meals, sum: dailySummary(meals, day?.water ?? 0, s.targets) };
+    const badHistory = feltBadHistory(await db.meals.toArray());
+    return { s, meals, badHistory, sum: dailySummary(meals, day?.water ?? 0, s.targets) };
   }, [date]);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
@@ -75,7 +76,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
       const a = await analyzeMeal(blob, s, undefined, undefined, withAnswers, desc, { provider });
       if (id !== run.current) return; // cancelado
       if (a.model && a.model !== OR_MODEL && a.model !== s.geminiModel) await saveSettings({ geminiModel: a.model });
-      setDraft({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment });
+      setDraft(d => ({ name: a.name, items: a.items, nutrients: a.nutrients, tags: a.tags, vegGrams: a.vegGrams, coffeeMl: a.coffeeMl, flaxGrams: a.flaxGrams, endoComment: a.endoComment, feltBad: d.feltBad }));
       setQuestions(a.questions ?? []); setAnswers((a.questions ?? []).map(() => '')); setTouched(false);
       const qs = a.questions ?? [];
       setMsg(qs.length ? `La IA tiene ${qs.length === 1 ? 'una duda' : qs.length + ' dudas'}: contesta justo debajo de la foto para afinar el cálculo.`
@@ -102,7 +103,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
   function edit(m: Meal) {
     reset();
     setEditing(m.id!); setSlot(m.slot); setSaved('');
-    setDraft({ name: m.name, items: m.items, nutrients: m.nutrients, tags: m.tags, vegGrams: m.vegGrams, coffeeMl: m.coffeeMl, flaxGrams: m.flaxGrams, endoComment: m.endoComment });
+    setDraft({ name: m.name, items: m.items, nutrients: m.nutrients, tags: m.tags, vegGrams: m.vegGrams, coffeeMl: m.coffeeMl, flaxGrams: m.flaxGrams, endoComment: m.endoComment, feltBad: m.feltBad });
     setTimeout(() => editRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   }
 
@@ -117,7 +118,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
   }
 
   if (!data) return null;
-  const { s, meals, sum } = data;
+  const { s, meals, sum, badHistory } = data;
   const idea = plateIdea(draft.items, slot);
   /** Cambiar ingredientes recalcula la verdura y ofrece recalcular con la IA. */
   const setItems = (f: (items: MealItem[]) => MealItem[]) => {
@@ -226,8 +227,18 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
           </div>
         </details>
 
-        <p class="label">¿Lleva algo de tu lista de sospechosos?</p>
-        <MultiChips options={s.suspects} value={draft.tags} onChange={v => setDraft({ ...draft, tags: v })} />
+        <details class="felt" open={!!draft.feltBad}>
+          <summary>😣 ¿Te ha sentado mal algo?</summary>
+          <label class="field"><span>Escríbelo con tus palabras</span>
+            <textarea rows={2} value={draft.feltBad ?? ''} placeholder="p. ej. me hinchó mucho, ardor a la hora…" onInput={e => { const v = (e.target as HTMLTextAreaElement).value; setDraft(d => ({ ...d, feltBad: v })); }} />
+          </label>
+          {badHistory.length > 0 && <>
+            <p class="label">Lo que has apuntado otras veces (toca para repetirlo):</p>
+            <ul class="list history">
+              {badHistory.map(h => <li><button type="button" class="link" onClick={() => setDraft(d => ({ ...d, feltBad: h.text }))}>{h.text}</button> <small class="muted">{h.date.split('-').reverse().slice(0, 2).join('/')}</small></li>)}
+            </ul>
+          </>}
+        </details>
 
         <label class="toggle"><span>Guardar también como favorito</span>
           <input type="checkbox" checked={asFav} onChange={e => setAsFav((e.target as HTMLInputElement).checked)} /></label>
@@ -246,7 +257,7 @@ export function Comida({ initialSlot, initialDate }: { initialSlot?: MealSlot; i
           {sum.flaxGrams > 0 && <> · Lino: {sum.flaxGrams} g</>}</p>
         <p class="muted">Platos completos: {sum.mainMealsComplete}</p>
         <details><summary>Más datos</summary><p class="muted">{Math.round(sum.kcal)} kcal (solo orientativo)</p></details>
-        {Object.keys(sum.suspectsHit).length > 0 && <p class="muted">Sospechosos hoy: {Object.entries(sum.suspectsHit).map(([k, n]) => `${k} ×${n}`).join(', ')}</p>}
+        {meals.some(m => m.feltBad?.trim()) && <p class="muted">😣 Te sentó mal: {meals.filter(m => m.feltBad?.trim()).map(m => `${m.name} (${m.feltBad!.trim()})`).join(' · ')}</p>}
         <ul class="list">
           {meals.map(m => (
             <li class="meal-row">

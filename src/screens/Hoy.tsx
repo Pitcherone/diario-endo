@@ -117,7 +117,7 @@ export function Hoy({ go }: { go: Go }) {
         </button>
       )}
 
-      {!care && <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Ver calendario: fuerza, pasos y comida sana</button>}
+      <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Calendario: lo que has conseguido este mes</button>
 
       <Card title="¿Cómo estás hoy?">
         <button type="button" class="btn primary" onClick={() => go('registro')}>

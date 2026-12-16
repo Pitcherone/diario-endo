@@ -9,7 +9,7 @@ export function Consulta({ back }: { back: () => void }) {
   const today = todayKey();
   const data = useLive(async () => ({
     s: await getSettings(), days: await db.days.toArray(), meds: await db.meds.toArray(),
-    logs: await db.medLogs.toArray(), labs: await db.labs.toArray(),
+    logs: await db.medLogs.toArray(), labs: await db.labs.toArray(), meals: await db.meals.toArray(),
   }), []);
   const [doubt, setDoubt] = useState('');
   const [msg, setMsg] = useState('');

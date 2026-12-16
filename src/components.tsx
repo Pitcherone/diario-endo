@@ -74,16 +74,16 @@ export function Bar({ label, value, min, unit = "" }: { label: string; value: nu
 }
 
 /** Selector de día: ◀ fecha ▶ (no deja pasar de hoy). */
-export function DateNav({ date, onChange, today }: { date: string; onChange: (d: string) => void; today: string }) {
+export function DateNav({ date, onChange, today, max = today }: { date: string; onChange: (d: string) => void; today: string; max?: string }) {
   const label = date === today ? 'Hoy' : new Date(date + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short' }).replace(/^./, c => c.toUpperCase());
-  const shift = (n: number) => { const k = addDays(date, n); onChange(k > today ? today : k); };
+  const shift = (n: number) => { const k = addDays(date, n); onChange(k > max ? max : k); };
   return (
     <div class="date-nav">
       <button type="button" class="btn icon" aria-label="Día anterior" onClick={() => shift(-1)}>◀</button>
       <label class="date-label"><b>{label}</b>
-        <input type="date" value={date} max={today} aria-label="Elegir día" onChange={e => onChange((e.target as HTMLInputElement).value || today)} />
+        <input type="date" value={date} max={max} aria-label="Elegir día" onChange={e => onChange((e.target as HTMLInputElement).value || today)} />
       </label>
-      <button type="button" class="btn icon" aria-label="Día siguiente" disabled={date >= today} onClick={() => shift(1)}>▶</button>
+      <button type="button" class="btn icon" aria-label="Día siguiente" disabled={date >= max} onClick={() => shift(1)}>▶</button>
     </div>
   );
 }
@@ -101,5 +101,19 @@ export function SavedText({ label, value, onSave, type = 'text', placeholder }: 
         onInput={e => { const v = (e.target as HTMLInputElement).value; setDraft(v); clearTimeout(timer.current); timer.current = window.setTimeout(() => onSave(v.trim()), 600); }}
         onBlur={e => { commit((e.target as HTMLInputElement).value); setDraft(null); }} />
     </label>
+  );
+}
+
+/** Dibujo del ejercicio: inicio → final. */
+export function ExerciseFigure({ frames }: { frames: { svg: string; cap?: string }[] }) {
+  return (
+    <div class="figure">
+      {frames.map((f, i) => (
+        <>
+          {i > 0 && <span class="fig-arrow" aria-hidden="true">→</span>}
+          <figure><div class="fig-svg" dangerouslySetInnerHTML={{ __html: f.svg }} />{f.cap && <figcaption>{f.cap}</figcaption>}</figure>
+        </>
+      ))}
+    </div>
   );
 }

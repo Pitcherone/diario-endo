@@ -66,3 +66,15 @@ export function scalePortion<T extends Portion>(d: T, f: number): T {
   const nutrients = Object.fromEntries(Object.entries(d.nutrients).map(([k, v]) => [k, k === 'kcal' ? Math.round(v * f) : r1(v * f)])) as unknown as Nutrients;
   return { ...d, items: d.items.map(i => ({ ...i, grams: g(i.grams) })), nutrients, vegGrams: g(d.vegGrams), flaxGrams: g(d.flaxGrams) };
 }
+
+/** Lo que ha escrito que le sentó mal, sin repetir, lo más reciente primero. */
+export function feltBadHistory(meals: Meal[], limit = 12): { text: string; date: string }[] {
+  const seen = new Map<string, { text: string; date: string }>();
+  for (const m of [...meals].sort((a, b) => b.date.localeCompare(a.date))) {
+    const text = m.feltBad?.trim();
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (!seen.has(key)) seen.set(key, { text, date: m.date });
+  }
+  return [...seen.values()].slice(0, limit);
+}

@@ -36,7 +36,7 @@ export function App() {
         {tab === 'hoy' && <Hoy go={go} />}
         {tab === 'registro' && <Registro />}
         {tab === 'comida' && <Comida key={(params.slot ?? '') + (params.date ?? '')} initialSlot={params.slot} initialDate={params.date} />}
-        {tab === 'entreno' && <Entreno key={params.date ?? ''} initialDate={params.date} />}
+        {tab === 'entreno' && <Entreno key={params.date ?? ''} initialDate={params.date} go={go} />}
         {tab === 'mas' && <Mas key={params.view ?? ''} initialView={params.view} go={go} />}
       </main>
       <nav class="tabs">

@@ -1,5 +1,5 @@
 import type { IvfPhase, Workout, Feeling } from '../types';
-import { weekday, diffDays } from './dates';
+import { addDays, weekday, diffDays } from './dates';
 
 export type SessionType = 'fuerza_sup' | 'fuerza_inf' | 'fuerza_full' | 'piscina' | 'caminata' | 'movilidad' | 'suave' | 'viaje' | 'descanso' | 'paseo';
 export interface SessionItem { exerciseId: string; sets?: number; reps?: string; load?: string; note?: string; }
@@ -165,4 +165,14 @@ export function shortVersion(s: Session): Session {
   }));
   const blocks = [breathe(), { title: main.title, minutes: 12, items: mainItems }, breathe(5)];
   return { ...s, title: `${s.title} · versión de 20 min`, blocks, totalMinutes: 20, short: true };
+}
+
+/** Las 7 sesiones de la semana (de lunes a domingo) de la fecha dada. */
+export function weekPlan(date: string, ctx: TrainingCtx): { date: string; type: SessionType; title: string; minutes: number }[] {
+  const monday = addDays(date, -weekday(date));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(monday, i);
+    const s = sessionFor(d, ctx);
+    return { date: d, type: s.type, title: s.title, minutes: s.totalMinutes };
+  });
 }
