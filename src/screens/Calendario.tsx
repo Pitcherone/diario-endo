@@ -9,7 +9,7 @@ import type { Go } from '../app';
 
 const ICONS: [keyof DayMarks, string, string][] = [
   ['fuerza', '💪', 'Fuerza hecha'], ['otroEntreno', '🏊', 'Otro entreno (piscina, caminata, suave…)'],
-  ['pasos', '👟', 'Pasos conseguidos'], ['comida', '🥗', 'Comida sana: 2 o más platos completos'],
+  ['pasos', '👟', '5000 pasos o más'], ['comida', '🥗', 'Comida sana: 2 o más platos completos'],
 ];
 const WEEK = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 

@@ -86,8 +86,8 @@ export function Hoy({ go }: { go: Go }) {
       </Card>
 
       <Card title="Entreno de hoy">
-        <p><b>{session.title}</b> · {session.totalMinutes} min{workout?.done ? ' · ✓ hecho' : ''}</p>
-        <button type="button" class="btn primary" onClick={() => go('entreno')}>{workout?.done ? 'Ver sesión' : 'Empezar'}</button>
+        <p><b>{session.title}</b>{session.type === 'descanso' ? ' · el descanso también cuenta' : ` · hasta ${session.totalMinutes} min`}{workout?.done ? ' · ✓ hecho' : ''}</p>
+        <button type="button" class={session.type === 'descanso' ? 'btn' : 'btn primary'} onClick={() => go('entreno')}>{workout?.done || session.type === 'descanso' ? 'Ver sesión' : 'Empezar'}</button>
       </Card>
 
       <Card title="Comidas">

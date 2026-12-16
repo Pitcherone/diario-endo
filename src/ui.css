@@ -128,3 +128,4 @@ textarea { width: 100%; min-height: 64px; font: inherit; padding: 10px; border: 
 .cal-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .85rem; }
 .cal button:disabled { opacity: .4; cursor: default; }
 .notice-soft { background: #f6f1f3; border-radius: 12px; padding: 10px 12px; margin: 0; font-size: .92rem; }
+.timer-wrap summary { cursor: pointer; color: var(--muted, #666); padding: 4px 0; }
