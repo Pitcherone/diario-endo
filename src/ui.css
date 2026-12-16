@@ -149,3 +149,7 @@ pre.report { white-space: pre-wrap; font-family: inherit; font-size: .9rem; back
 .week-day { display: grid; grid-template-columns: 64px 1fr 20px; gap: 6px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 4px; border-bottom: 1px solid var(--line); font: inherit; color: inherit; }
 .week-day.on { background: var(--rose-soft); border-radius: 8px; }
 .week-day.today span:first-child { font-weight: 700; color: var(--rose-dark); }
+.ex-more > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.ex-more > summary::-webkit-details-marker { display: none; }
+.ex-hint { font-size: .85em; color: var(--accent, #8e4459); }
+.ex-more[open] .ex-hint { visibility: hidden; height: 0; }

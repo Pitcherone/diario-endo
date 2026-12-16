@@ -85,10 +85,9 @@ export function Entreno({ initialDate, go }: { initialDate?: string; go?: Go }) 
                   <div class={'check' + (on ? ' on' : '')}>
                     <button type="button" class="box" aria-label={`Hecho: ${ex?.name ?? it.exerciseId}`} aria-pressed={on} onClick={() => toggle(id)}>{on ? '✓' : ''}</button>
                     <div class="ex-body">
-                    <b>{ex?.name ?? it.exerciseId}</b><small>{detail}{it.note ? ` · ${it.note}` : ''}</small>
-                    {FIGURES[it.exerciseId] && <ExerciseFigure frames={FIGURES[it.exerciseId].frames.map(f => ({ svg: figureSvg(f), cap: f.cap }))} />}
-                    <details>
-                      <summary>cómo se hace ▾</summary>
+                    <details class="ex-more">
+                      <summary><b>{ex?.name ?? it.exerciseId}</b><small>{detail}{it.note ? ` · ${it.note}` : ''}</small><span class="ex-hint">ver cómo se hace ▾</span></summary>
+                      {FIGURES[it.exerciseId] && <ExerciseFigure frames={FIGURES[it.exerciseId].frames.map(f => ({ svg: figureSvg(f), cap: f.cap }))} />}
                       <p>{ex?.how}</p>
                       {ex?.stop && <p class="muted">✋ {ex.stop}</p>}
                       {media && (
