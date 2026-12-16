@@ -10,6 +10,7 @@ import type { Go } from '../app';
 const ICONS: [keyof DayMarks, string, string][] = [
   ['fuerza', '💪', 'Fuerza hecha'], ['otroEntreno', '🏊', 'Otro entreno (piscina, caminata, suave…)'],
   ['pasos', '👟', '5000 pasos o más'], ['comida', '🥗', 'Comida sana: 2 o más platos completos'],
+  ['cuidado', '🌙', 'Día de cuidarme'], ['regla', '🩸', 'Regla'], ['dolor', '🌡️', 'Dolor de 5 o más'],
 ];
 const WEEK = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
@@ -71,9 +72,12 @@ export function Calendario({ back, go }: { back: () => void; go: Go }) {
       </table>
       <div class="cal-legend">{ICONS.map(([, i, l]) => <span>{i} {l}</span>)}</div>
       <p class="muted">Este mes: {totals.map(([i, n]) => `${i} ${n}`).join(' · ')}</p>
+      <p class="warm">Los días de descanso también cuentan.</p>
 
       <Card title={selLabel}>
-        <p>{d.workout?.done ? `${d.marks.fuerza ? '💪' : '🏊'} Entreno hecho (${d.workout.minutes} min)` : '— Sin entreno apuntado'}</p>
+        {d.marks.cuidado && <p>🌙 Día de cuidarme</p>}
+        {(d.day?.pain != null || d.marks.regla) && <p>{d.day?.pain != null ? `Dolor ${d.day.pain}/10` : ''}{d.day?.pain != null && d.marks.regla ? ' · ' : ''}{d.marks.regla ? '🩸 Regla' : ''}</p>}
+        <p>{d.workout?.done ? `${d.marks.fuerza ? '💪' : '🏊'} Entreno hecho (${d.workout.minutes} min)` : (d.marks.cuidado ? '🌙 Descanso' : '— Sin entreno apuntado')}</p>
         <p>👟 {d.day?.steps != null ? `${d.day.steps.toLocaleString('es-ES')} pasos (objetivo ${s.targets.steps.toLocaleString('es-ES')})` : 'Pasos sin apuntar'}</p>
         <p>🍽️ {d.meals.length ? d.meals.map(m => `${SLOT_LABEL[m.slot]}: ${m.name}${m.plate.missing.length === 0 ? ' ✓' : ''}`).join(' · ') : 'Sin comidas apuntadas'}</p>
         <div class="media">

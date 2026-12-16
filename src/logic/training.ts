@@ -14,6 +14,7 @@ export interface TrainingCtx {
   bleeding?: string;
   phase?: string | null;
   travelMode?: boolean;
+  careDay?: boolean;
 }
 
 export const SESSION_TITLE: Record<SessionType, string> = {
@@ -104,7 +105,8 @@ export function sessionFor(date: string, ctx: TrainingCtx): Session {
   const lastFeeling = ctx.lastFeeling ?? [...ctx.history].filter(h => h.date < date && h.done).sort((a, b) => a.date.localeCompare(b.date)).pop()?.feeling;
   let type: SessionType = WEEK[weekday(date)];
   const soft = (ctx.painToday ?? 0) >= 5 || ctx.bleeding === 'abundante' || lastFeeling === 'dolio' || ctx.phase === 'fiv';
-  if (ctx.travelMode) type = 'viaje';
+  if (ctx.careDay) type = 'descanso';
+  else if (ctx.travelMode) type = 'viaje';
   else if (soft) type = 'suave';
 
   let blocks: Block[];

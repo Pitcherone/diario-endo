@@ -30,6 +30,7 @@ export interface DayLog {
   waist?: number;
   note?: string;
   travelMode?: boolean;
+  careDay?: boolean;            // "Hoy toca cuidarme"
   logged?: boolean;            // registro del día completado
 }
 

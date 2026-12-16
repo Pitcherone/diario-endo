@@ -133,3 +133,7 @@ details.more > summary { cursor: pointer; list-style: none; }
 details.more > summary h2 { display: inline; }
 details.more > summary::before { content: '▸ '; color: var(--muted); }
 details.more[open] > summary::before { content: '▾ '; }
+.warm { color: var(--rose-dark); font-style: italic; margin: 4px 2px; }
+.care-on { background: var(--rose-soft); border-color: var(--rose); }
+ul.tips { padding-left: 18px; margin: 0 0 8px; }
+ul.tips li { margin-bottom: 6px; }

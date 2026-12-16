@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { db, getSettings } from '../db';
 import { addMeal, backupOverdue, patchDay, sessionForDate, toggleMedTaken, useLive } from '../store';
 import { heroText } from '../logic/cycle';
+import { absenceMessage, dailyMessage, PAIN_CARD } from '../logic/cuidado';
 import { nowHM, todayKey } from '../logic/dates';
 import { Card, Toggle } from '../components';
 import type { Go } from '../app';
@@ -20,10 +21,14 @@ export function Hoy({ go }: { go: Go }) {
       db.meals.where('date').equals(today).toArray(), db.favorites.toArray(), db.workouts.get(today),
       sessionForDate(today), backupOverdue(today),
     ]);
-    return { s, day, meds, logs, meals, favorites, workout, session, overdue };
+    const lastActive = [(await db.days.where('date').below(today).last())?.date, (await db.meals.where('date').below(today).last())?.date,
+      (await db.workouts.where('date').below(today).last())?.date].filter(Boolean).sort().pop();
+    return { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive };
   }, [today]);
   if (!data) return null;
-  const { s, day, meds, logs, meals, favorites, workout, session, overdue } = data;
+  const { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive } = data;
+  const care = !!day?.careDay;
+  const welcome = absenceMessage(lastActive, today) ?? dailyMessage(today);
   const hero = heroText(today, s);
   const water = day?.water ?? 0;
   const daily = meds.filter(m => m.active && !m.pending && m.slot !== 'demanda').sort((a, b) => a.time.localeCompare(b.time));
@@ -42,6 +47,19 @@ export function Hoy({ go }: { go: Go }) {
         <h1>{hero.title}</h1>
         {(hero.subtitle || hero.ivf) && <p>{[hero.subtitle, hero.ivf].filter(Boolean).join(' · ')}</p>}
       </header>
+      <p class="warm">{welcome}</p>
+
+      <button type="button" class={'btn wide' + (care ? ' care-on' : '')} aria-pressed={care} onClick={() => patchDay(today, { careDay: !care })}>
+        {care ? '🌙 Hoy toca cuidarme · toca para volver al día normal' : '🌙 Hoy toca cuidarme'}
+      </button>
+      {care && <p class="muted">Hoy solo lo básico. El entreno cuenta como descanso, y descansar también cuenta.</p>}
+
+      {(care || (day?.pain ?? 0) >= 5) && (
+        <Card title={PAIN_CARD.title}>
+          <ul class="tips">{PAIN_CARD.steps.map(t => <li>{t}</li>)}</ul>
+          <p class="notice-soft">{PAIN_CARD.alarm}</p>
+        </Card>
+      )}
 
       {overdue && (
         <button type="button" class="notice" onClick={() => go('mas')}>
@@ -49,7 +67,7 @@ export function Hoy({ go }: { go: Go }) {
         </button>
       )}
 
-      <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Ver calendario: fuerza, pasos y comida sana</button>
+      {!care && <button type="button" class="btn wide" onClick={() => go('mas', { view: 'calendario' })}>📅 Ver calendario: fuerza, pasos y comida sana</button>}
 
       <Card title="¿Cómo estás hoy?">
         <button type="button" class="btn primary" onClick={() => go('registro')}>
@@ -85,6 +103,7 @@ export function Hoy({ go }: { go: Go }) {
         </div>
       </Card>
 
+      {!care && <>
       <Card title="Entreno de hoy">
         <p><b>{session.title}</b>{session.type === 'descanso' ? ' · el descanso también cuenta' : ` · hasta ${session.totalMinutes} min`}{workout?.done ? ' · ✓ hecho' : ''}</p>
         <button type="button" class={session.type === 'descanso' ? 'btn' : 'btn primary'} onClick={() => go('entreno')}>{workout?.done || session.type === 'descanso' ? 'Ver sesión' : 'Empezar'}</button>
@@ -114,6 +133,7 @@ export function Hoy({ go }: { go: Go }) {
       <Card>
         <Toggle label="✈️ Modo viaje / turno de noche" value={day?.travelMode} onChange={v => patchDay(today, { travelMode: v })} />
       </Card>
+      </>}
     </div>
   );
 }

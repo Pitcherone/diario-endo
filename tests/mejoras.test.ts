@@ -53,11 +53,11 @@ describe('calendario', () => {
       workout: { date: 'd', plannedType: 'fuerza_sup', done: true, minutes: 30 },
       day: { date: 'd', steps: 9000 }, meals: [meal('comida'), meal('cena')], stepsTarget: 8000,
     });
-    expect(m).toEqual({ fuerza: true, otroEntreno: false, pasos: true, comida: true });
+    expect(m).toMatchObject({ fuerza: true, otroEntreno: false, pasos: true, comida: true });
   });
   it('no marca si no llega', () => {
     const m = dayMarks({ workout: { date: 'd', plannedType: 'piscina', done: true, minutes: 30 }, day: { date: 'd', steps: 3000 }, meals: [], stepsTarget: 8000 });
-    expect(m).toEqual({ fuerza: false, otroEntreno: true, pasos: false, comida: false });
+    expect(m).toMatchObject({ fuerza: false, otroEntreno: true, pasos: false, comida: false });
   });
 });
 

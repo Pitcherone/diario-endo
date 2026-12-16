@@ -44,6 +44,7 @@ export async function sessionForDate(date: string): Promise<Session> {
     bleeding: day?.bleeding,
     phase: cycleInfo(date, s).phase,
     travelMode: day?.travelMode,
+    careDay: day?.careDay,
   });
 }
 
