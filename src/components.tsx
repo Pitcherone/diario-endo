@@ -1,3 +1,4 @@
+import { useRef, useState } from 'preact/hooks';
 import { addDays } from './logic/dates';
 import type { ComponentChildren } from 'preact';
 
@@ -84,5 +85,21 @@ export function DateNav({ date, onChange, today }: { date: string; onChange: (d:
       </label>
       <button type="button" class="btn icon" aria-label="Día siguiente" disabled={date >= today} onClick={() => shift(1)}>▶</button>
     </div>
+  );
+}
+
+/** Campo de texto que guarda al salir (y tras una pausa al escribir), sin que un refresco de datos le borre lo tecleado. */
+export function SavedText({ label, value, onSave, type = 'text', placeholder }: {
+  label: string; value: string | undefined; onSave: (v: string) => void; type?: 'text' | 'tel'; placeholder?: string;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const commit = (v: string) => { clearTimeout(timer.current); onSave(v.trim()); };
+  return (
+    <label class="field"><span>{label}</span>
+      <input {...({ type } as any)} value={draft ?? value ?? ''} placeholder={placeholder}
+        onInput={e => { const v = (e.target as HTMLInputElement).value; setDraft(v); clearTimeout(timer.current); timer.current = window.setTimeout(() => onSave(v.trim()), 600); }}
+        onBlur={e => { commit((e.target as HTMLInputElement).value); setDraft(null); }} />
+    </label>
   );
 }

@@ -148,4 +148,6 @@ export interface Settings {
   pendingTests: { name: string; done: boolean }[];
   welcomed?: boolean;
   aiNoticeSeen?: boolean;
+  allergies?: string;
+  doubts?: string[];
 }

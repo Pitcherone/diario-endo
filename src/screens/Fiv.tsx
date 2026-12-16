@@ -3,7 +3,7 @@ import { db, getSettings, saveSettings } from '../db';
 import { saveFile, useLive } from '../store';
 import { agendaICS, IVF_PHASE_LABEL, IVF_PHASES, MISSED_DOSE } from '../logic/fiv';
 import { todayKey } from '../logic/dates';
-import { Card, Chips, Toggle } from '../components';
+import { Card, Chips, SavedText, Toggle } from '../components';
 import type { Appointment, IvfMed } from '../types';
 
 const ROUTES = ['subcutánea', 'oral', 'vaginal', 'intramuscular', 'otra'];
@@ -67,8 +67,8 @@ export function Fiv({ back }: { back: () => void }) {
       </Card>
 
       <Card title="Teléfonos">
-        <Text label="Clínica" type="tel" value={s.clinicPhone} onInput={v => saveSettings({ clinicPhone: v || undefined })} />
-        <Text label="Urgencias de la clínica (fuera de horario)" type="tel" value={s.clinicUrgentPhone} onInput={v => saveSettings({ clinicUrgentPhone: v || undefined })} />
+        <SavedText label="Clínica" type="tel" value={s.clinicPhone} onSave={v => saveSettings({ clinicPhone: v || undefined })} />
+        <SavedText label="Urgencias de la clínica (fuera de horario)" type="tel" value={s.clinicUrgentPhone} onSave={v => saveSettings({ clinicUrgentPhone: v || undefined })} />
       </Card>
 
       <Card title="Pauta">
