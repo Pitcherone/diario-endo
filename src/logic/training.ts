@@ -1,7 +1,7 @@
-import type { Workout, Feeling } from '../types';
+import type { IvfPhase, Workout, Feeling } from '../types';
 import { weekday, diffDays } from './dates';
 
-export type SessionType = 'fuerza_sup' | 'fuerza_inf' | 'fuerza_full' | 'piscina' | 'caminata' | 'movilidad' | 'suave' | 'viaje' | 'descanso';
+export type SessionType = 'fuerza_sup' | 'fuerza_inf' | 'fuerza_full' | 'piscina' | 'caminata' | 'movilidad' | 'suave' | 'viaje' | 'descanso' | 'paseo';
 export interface SessionItem { exerciseId: string; sets?: number; reps?: string; load?: string; note?: string; }
 export interface Block { title: string; minutes: number; items: SessionItem[]; }
 export interface Session { type: SessionType; title: string; blocks: Block[]; totalMinutes: number; level: number; poolMeters?: number; tip?: string; short?: boolean; }
@@ -15,11 +15,12 @@ export interface TrainingCtx {
   phase?: string | null;
   travelMode?: boolean;
   careDay?: boolean;
+  ivfPhase?: IvfPhase;
 }
 
 export const SESSION_TITLE: Record<SessionType, string> = {
   fuerza_sup: 'Fuerza tren superior', fuerza_inf: 'Fuerza tren inferior', fuerza_full: 'Fuerza cuerpo completo',
-  piscina: 'Piscina', caminata: 'Caminata', movilidad: 'Movilidad y core suave', suave: 'Sesión suave', viaje: 'Sesión de viaje', descanso: 'Descanso',
+  piscina: 'Piscina', caminata: 'Caminata', movilidad: 'Movilidad y core suave', suave: 'Sesión suave', viaje: 'Sesión de viaje', descanso: 'Descanso', paseo: 'Paseo y respiración',
 };
 
 const WEEK: SessionType[] = ['fuerza_sup', 'piscina', 'fuerza_inf', 'movilidad', 'fuerza_full', 'caminata', 'descanso'];
@@ -104,8 +105,10 @@ export function sessionFor(date: string, ctx: TrainingCtx): Session {
   const level = nextLevel(ctx.history, date);
   const lastFeeling = ctx.lastFeeling ?? [...ctx.history].filter(h => h.date < date && h.done).sort((a, b) => a.date.localeCompare(b.date)).pop()?.feeling;
   let type: SessionType = WEEK[weekday(date)];
-  const soft = (ctx.painToday ?? 0) >= 5 || ctx.bleeding === 'abundante' || lastFeeling === 'dolio' || ctx.phase === 'fiv';
-  if (ctx.careDay) type = 'descanso';
+  const soft = (ctx.painToday ?? 0) >= 5 || ctx.bleeding === 'abundante' || lastFeeling === 'dolio';
+  const ivf = ctx.ivfPhase ?? (ctx.phase === 'fiv' ? 'estimulacion' : undefined);
+  if (ctx.careDay || ivf === 'puncion') type = 'descanso';
+  else if (ivf === 'estimulacion' || ivf === 'transferencia' || ivf === 'betaespera') type = 'paseo';
   else if (ctx.travelMode) type = 'viaje';
   else if (soft) type = 'suave';
 
@@ -127,7 +130,13 @@ export function sessionFor(date: string, ctx: TrainingCtx): Session {
       { title: 'Movilidad suave', minutes: 12, items: simple(['fitball_pelvis', 'gato_vaca', 'mariposa_tumbada', 'rotacion_tumbada'], '3 min') },
       breathe(5)];
       tip = 'Hoy toca suave. Si te apetece, añade un paseo tranquilo.'; break;
+    case 'paseo': blocks = [breathe(),
+      { title: 'Paseo tranquilo', minutes: 25, items: [{ exerciseId: 'caminata_suave', reps: '20–30 min' }] },
+      { title: 'Estiramiento suave', minutes: 5, items: simple(['mariposa_tumbada'], '3–5 min') },
+      breathe(5)];
+      tip = 'Durante el tratamiento: paseos y respiración, sin giros, sin abdominales y sin pesos. Lo decide tu clínica: si te ha dicho otra cosa, manda lo suyo.'; break;
     case 'descanso': blocks = [breathe(5)];
+      if (ivf === 'puncion') { tip = 'Tras la punción toca descansar. Vuelve a moverte cuando te lo diga tu clínica.'; break; }
       tip = 'Hoy toca descansar: el descanso también es parte del plan. Si te apetece, un paseo tranquilo.'; break;
     case 'viaje': blocks = [breathe(),
       { title: 'Caminata', minutes: 25, items: [{ exerciseId: 'caminata', reps: '25 min' }] },

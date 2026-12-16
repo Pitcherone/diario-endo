@@ -3,6 +3,8 @@ import { db, getSettings } from '../db';
 import { addMeal, backupOverdue, patchDay, sessionForDate, toggleMedTaken, useLive } from '../store';
 import { heroText } from '../logic/cycle';
 import { absenceMessage, dailyMessage, PAIN_CARD } from '../logic/cuidado';
+import { ACTIVE_PHASES, alarmInfo, analgesicNotice, BETA_TEXT, medsForDate, MISSED_DOSE, SITES } from '../logic/fiv';
+import { addDays } from '../logic/dates';
 import { nowHM, todayKey } from '../logic/dates';
 import { Card, Toggle } from '../components';
 import type { Go } from '../app';
@@ -23,10 +25,17 @@ export function Hoy({ go }: { go: Go }) {
     ]);
     const lastActive = [(await db.days.where('date').below(today).last())?.date, (await db.meals.where('date').below(today).last())?.date,
       (await db.workouts.where('date').below(today).last())?.date].filter(Boolean).sort().pop();
-    return { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive };
+    const tomorrow = addDays(today, 1);
+    const [ivfMeds, doses, appts] = await Promise.all([db.ivfMeds.toArray(), db.ivfDoses.where('date').equals(today).toArray(),
+      db.appointments.where('date').between(today, tomorrow, true, true).toArray()]);
+    return { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow };
   }, [today]);
   if (!data) return null;
-  const { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive } = data;
+  const { s, day, meds, logs, meals, favorites, workout, session, overdue, lastActive, ivfMeds, doses, appts, tomorrow } = data;
+  const inIvf = !!s.ivfPhase && ACTIVE_PHASES.includes(s.ivfPhase);
+  const todayMeds = medsForDate(ivfMeds, today), tomorrowMeds = medsForDate(ivfMeds, tomorrow);
+  const alarm = alarmInfo(s);
+  const analg = analgesicNotice(s.ivfPhase);
   const care = !!day?.careDay;
   const welcome = absenceMessage(lastActive, today) ?? dailyMessage(today);
   const hero = heroText(today, s);
@@ -57,8 +66,49 @@ export function Hoy({ go }: { go: Go }) {
       {(care || (day?.pain ?? 0) >= 5) && (
         <Card title={PAIN_CARD.title}>
           <ul class="tips">{PAIN_CARD.steps.map(t => <li>{t}</li>)}</ul>
+          {analg && <p class="notice-soft">{analg}</p>}
           <p class="notice-soft">{PAIN_CARD.alarm}</p>
         </Card>
+      )}
+
+      {inIvf && (todayMeds.length > 0 || tomorrowMeds.length > 0 || appts.length > 0) && (
+        <Card title="Tratamiento">
+          <ul class="list">
+            {todayMeds.map(m => {
+              const dose = doses.find(d => d.medId === m.id);
+              return (
+                <li class={m.trigger ? 'trigger' : ''}>
+                  <div class="meal-row">
+                    <span class="meal-name"><b>{m.time} · {m.drug}</b><small>{m.dose} · {m.route}{m.trigger ? ' · ⚠️ hora exacta' : ''}{m.note ? ` · ${m.note}` : ''}</small></span>
+                    {dose
+                      ? <button type="button" class="btn small-text" onClick={() => confirm(`¿Quitar la toma de ${m.drug}?`) && db.ivfDoses.delete(dose.id!)}>✓ {dose.time}</button>
+                      : <button type="button" class="btn primary" onClick={() => db.ivfDoses.add({ medId: m.id!, date: today, time: nowHM() })}>Puesta</button>}
+                  </div>
+                  {dose && m.route === 'subcutánea' && (
+                    <div class="chips">{SITES.map(site => <button type="button" class={'chip' + (dose.site === site ? ' on' : '')} onClick={() => db.ivfDoses.update(dose.id!, { site: dose.site === site ? undefined : site })}>{site}</button>)}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {appts.map(a => <p>📍 {a.date === today ? 'Hoy' : 'Mañana'}{a.time ? ` a las ${a.time}` : ''}: <b>{a.what}</b>{a.note ? ` · ${a.note}` : ''}</p>)}
+          {tomorrowMeds.length > 0 && <p class="muted">Mañana: {tomorrowMeds.map(m => `${m.time} ${m.drug}${m.trigger ? ' ⚠️' : ''}`).join(' · ')}</p>}
+          <p class="muted">{MISSED_DOSE}</p>
+        </Card>
+      )}
+
+      {inIvf && s.ivfPhase === 'betaespera' && <p class="notice-soft">{BETA_TEXT}</p>}
+
+      {inIvf && (
+        <details class="card more">
+          <summary><h2>¿Cuándo llamar?</h2></summary>
+          <p><b>Llama hoy a tu clínica</b>{alarm.clinicPhone ? <> · <a href={`tel:${alarm.clinicPhone}`}>{alarm.clinicPhone}</a></> : ''}{alarm.urgentPhone ? <> · urgencias <a href={`tel:${alarm.urgentPhone}`}>{alarm.urgentPhone}</a></> : ''} si:</p>
+          <ul class="tips">{alarm.today.map(t => <li>{t}</li>)}</ul>
+          <p><b>Llama al <a href="tel:112">112</a> o ve a urgencias</b> si:</p>
+          <ul class="tips">{alarm.now.map(t => <li>{t}</li>)}</ul>
+          {!alarm.clinicPhone && <p class="muted">Apunta el teléfono de tu clínica en Más › Tratamiento FIV.</p>}
+          <p class="muted">Orientativo: lo que te diga tu clínica manda.</p>
+        </details>
       )}
 
       {overdue && (

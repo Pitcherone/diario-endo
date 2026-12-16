@@ -137,3 +137,5 @@ details.more[open] > summary::before { content: '▾ '; }
 .care-on { background: var(--rose-soft); border-color: var(--rose); }
 ul.tips { padding-left: 18px; margin: 0 0 8px; }
 ul.tips li { margin-bottom: 6px; }
+li.trigger, .meal-row.trigger { background: #fff4e5; border-radius: 10px; padding: 6px; }
+.meal-name b + small { display: block; }

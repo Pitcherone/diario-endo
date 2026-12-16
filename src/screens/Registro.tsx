@@ -3,6 +3,7 @@ import { db, getSettings } from '../db';
 import { markPeriod, patchDay, useLive } from '../store';
 import { addDays, nowHM, todayKey } from '../logic/dates';
 import { takenTime } from '../logic/meals';
+import { analgesicNotice } from '../logic/fiv';
 import { dyspareuniaNotice, dyspLevel, ENERGY_LABEL, LEVEL4_LABEL, shouldStartPeriod, STRESS_LABEL } from '../logic/registro';
 import { Card, Chips, DateNav, MultiChips, NumField, Toggle } from '../components';
 import type { Bleeding, DayLog } from '../types';
@@ -63,6 +64,7 @@ export function Registro() {
           <span class="big">{day.pain ?? '–'}</span>
         </label>
         <button type="button" class={'chip' + (day.pain === 0 ? ' on' : '')} aria-pressed={day.pain === 0} onClick={() => set({ pain: 0 })}>Sin dolor</button>
+        {onDemand.length > 0 && analgesicNotice(s.ivfPhase) && <p class="notice-soft">{analgesicNotice(s.ivfPhase)}</p>}
         {onDemand.map(m => (
           <button type="button" class="btn" onClick={() => db.medLogs.add({ medId: m.id!, date, time: takenTime(date, today, nowHM()) })}>
             💊 Tomé {m.name}

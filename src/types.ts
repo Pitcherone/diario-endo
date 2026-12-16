@@ -107,11 +107,34 @@ export interface Targets {
   steps: number;
 }
 
+export type IvfPhase = 'preparacion' | 'supresion' | 'estimulacion' | 'puncion' | 'transferencia' | 'betaespera';
+
+/** Una línea de la pauta, copiada tal cual la da la clínica. */
+export interface IvfMed {
+  id?: number;
+  drug: string;
+  dose: string;          // literal: "150 UI", "1 pluma", "2 comprimidos"
+  route: string;         // subcutánea, oral, vaginal…
+  time: string;          // HH:MM
+  start: string;         // YYYY-MM-DD
+  end?: string;          // YYYY-MM-DD, incluido
+  note?: string;
+  trigger?: boolean;     // inyección desencadenante: hora exacta
+}
+
+export interface IvfDose { id?: number; medId: number; date: string; time: string; site?: string; }
+
+export interface Appointment { id?: number; date: string; time?: string; what: string; note?: string; }
+
 export interface Settings {
   periodStarts: string[];
   cycleLength: number;
   hormonalFrom?: string;
   ivfDate?: string;
+  ivfPhase?: IvfPhase;
+  ivfPhaseStart?: string;
+  clinicPhone?: string;
+  clinicUrgentPhone?: string;
   /** Ocultar la cuenta atrás de la FIV en la cabecera. */
   hideIvfCountdown?: boolean;
   ivfStimStart?: string;

@@ -41,8 +41,8 @@ describe('sessionFor', () => {
   it('regla abundante → suave', () => {
     expect(sessionFor('2026-12-14', ctx({ bleeding: 'abundante' })).type).toBe('suave');
   });
-  it('fase FIV → suave', () => {
-    expect(sessionFor('2026-12-14', ctx({ phase: 'fiv' })).type).toBe('suave');
+  it('fase FIV → paseo sin giros', () => {
+    expect(sessionFor('2026-12-14', ctx({ phase: 'fiv' })).type).toBe('paseo');
   });
   it('"me dolió" en la sesión anterior → suave', () => {
     expect(sessionFor('2026-12-14', ctx({ lastFeeling: 'dolio' })).type).toBe('suave');

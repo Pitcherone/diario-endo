@@ -10,7 +10,7 @@ import { Bienvenida } from './screens/Bienvenida';
 import type { MealSlot } from './types';
 
 export type Tab = 'hoy' | 'registro' | 'comida' | 'entreno' | 'mas';
-export interface NavParams { slot?: MealSlot; date?: string; view?: 'calendario'; }
+export interface NavParams { slot?: MealSlot; date?: string; view?: 'calendario' | 'fiv'; }
 export type Go = (tab: Tab, params?: NavParams) => void;
 
 const TABS: { id: Tab; icon: string; label: string }[] = [

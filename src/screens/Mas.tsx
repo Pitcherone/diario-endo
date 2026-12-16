@@ -1,3 +1,4 @@
+import { Fiv } from './Fiv';
 import { useState } from 'preact/hooks';
 import { db, getSettings, saveSettings } from '../db';
 import { exportAll, importAll } from '../logic/backup';
@@ -10,14 +11,15 @@ import { Ajustes } from './Ajustes';
 import { Calendario } from './Calendario';
 import type { Go } from '../app';
 
-export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go }) {
-  const [view, setView] = useState<'menu' | 'analiticas' | 'ajustes' | 'calendario'>(initialView ?? 'menu');
+export function Mas({ initialView, go }: { initialView?: 'calendario' | 'fiv'; go: Go }) {
+  const [view, setView] = useState<'menu' | 'analiticas' | 'ajustes' | 'calendario' | 'fiv'>(initialView ?? 'menu');
   const [msg, setMsg] = useState('');
   const s = useLive(() => getSettings());
   const persisted = useLive(async () => (await navigator.storage?.persisted?.()) ?? null);
 
   if (view === 'analiticas') return <Analiticas back={() => setView('menu')} />;
   if (view === 'ajustes') return <Ajustes back={() => setView('menu')} />;
+  if (view === 'fiv') return <Fiv back={() => setView('menu')} />;
   if (view === 'calendario') return <Calendario back={() => setView('menu')} go={go} />;
 
   async function backup() {
@@ -53,6 +55,7 @@ export function Mas({ initialView, go }: { initialView?: 'calendario'; go: Go })
     <div class="screen">
       <h1>Más</h1>
       <Card>
+        <button type="button" class="btn wide" onClick={() => setView('fiv')}>💉 Tratamiento FIV: fase, pauta y citas</button>
         <button type="button" class="btn wide" onClick={() => setView('calendario')}>📅 Calendario</button>
         <button type="button" class="btn wide" onClick={() => setView('analiticas')}>🩸 Analíticas</button>
         <button type="button" class="btn wide" onClick={() => setView('ajustes')}>⚙️ Ajustes (fechas, suplementos, objetivos, IA)</button>

@@ -1,11 +1,12 @@
 import type { Settings } from '../types';
 import { diffDays } from './dates';
+import { ivfHeader } from './fiv';
 
 export type Phase = 'regla' | 'folicular' | 'ovulacion' | 'lutea' | 'hormonal' | 'fiv';
 export interface CycleInfo { day: number | null; phase: Phase | null; daysToIvf: number | null; }
 
 export const PHASE_LABEL: Record<Phase, string> = {
-  regla: 'Regla', folicular: 'Fase folicular', ovulacion: 'Ovulación', lutea: 'Fase lútea',
+  regla: 'Regla', folicular: 'Fase folicular (estimación)', ovulacion: 'Posible ovulación (estimación)', lutea: 'Fase lútea (estimación)',
   hormonal: 'Con tratamiento hormonal', fiv: 'Tratamiento FIV',
 };
 
@@ -30,6 +31,8 @@ export function cycleInfo(date: string, s: Settings): CycleInfo {
 export interface HeroText { title: string; subtitle: string | null; ivf: string | null }
 
 export function heroText(date: string, s: Settings): HeroText {
+  const ivfTitle = ivfHeader(s, date);
+  if (ivfTitle) return { title: ivfTitle, subtitle: null, ivf: null };
   const c = cycleInfo(date, s);
   let ivf: string | null = null;
   if (!s.hideIvfCountdown && c.daysToIvf != null && c.daysToIvf > 0) {

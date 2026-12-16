@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { DayLog, Meal, Favorite, Med, MedLog, Workout, Lab, Settings } from './types';
+import type { Appointment, DayLog, Meal, Favorite, IvfDose, IvfMed, Med, MedLog, Workout, Lab, Settings } from './types';
 
 export const DEFAULT_SUSPECTS = ['melón', 'harina blanca', 'pan blanco', 'azúcar', 'bollería industrial', 'fritos', 'pasta'];
 
@@ -21,6 +21,9 @@ class AppDB extends Dexie {
   workouts!: Table<Workout, string>;
   labs!: Table<Lab, number>;
   settings!: Table<{ key: string; value: Settings }, string>;
+  ivfMeds!: Table<IvfMed, number>;
+  ivfDoses!: Table<IvfDose, number>;
+  appointments!: Table<Appointment, number>;
 
   constructor() {
     super('diario-endo');
@@ -33,6 +36,12 @@ class AppDB extends Dexie {
       workouts: 'date',
       labs: '++id, date, name',
       settings: 'key',
+    });
+    // v2: pauta de la FIV, tomas puestas y citas. Las tablas anteriores no cambian.
+    this.version(2).stores({
+      ivfMeds: '++id, start',
+      ivfDoses: '++id, date, medId',
+      appointments: '++id, date',
     });
   }
 }
@@ -52,4 +61,4 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   return next;
 }
 
-export const TABLES = ['days', 'meals', 'favorites', 'meds', 'medLogs', 'workouts', 'labs', 'settings'] as const;
+export const TABLES = ['days', 'meals', 'favorites', 'meds', 'medLogs', 'workouts', 'labs', 'settings', 'ivfMeds', 'ivfDoses', 'appointments'] as const;
